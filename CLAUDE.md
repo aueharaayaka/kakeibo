@@ -18,7 +18,7 @@
 - localStorage キーは `weekly_kakeibo_state`。旧アプリの `kakeibo_state` とは**同じドメインで共有される**ので、混ぜない・上書きしない
 - `settings.defaults[]`: `{id, day, category, item, amount, since, until?}`。編集・削除は今月から反映し、過去分は `until` 付きの複製として残す(`changeTemplate()`)
 - `data['YYYY-MM']`: `{income, expenses[], planned[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
-- aykakeibo からの取り込み(`parseOldDefaults()`): 旧 `kakeibo_state`(読み取り専用)かバックアップJSONの `settings.defaults` だけを使う。日付なしは取り込み時に選ばせる。「〜使用」カテゴリとマイナス額は対象外
+- aykakeibo からの取り込み: 旧アプリのクラウド(GETのみ。**POSTすると旧アプリのデータを壊す**)、同じブラウザの `kakeibo_state`(読み取り専用)、バックアップJSONの `settings.defaults` だけを使う。ブラウザ内のデータは古いことがあるのでクラウドを優先。用途と品目が同じ登録済みの支出は更新扱い。日付なしは取り込み時に選ばせる。「〜使用」カテゴリとマイナス額は対象外
 - 日付は月内の日(数値)。31日のデフォルトは短い月では末日に丸める
 
 ## 決まりごと

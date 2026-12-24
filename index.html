@@ -273,9 +273,10 @@
 </dialog>
 
 <!-- OLD APP IMPORT SHEET -->
-<dialog id="old" onclick="if(event.target===this)this.close()" aria-labelledby="old-title">
+<dialog id="old" onclick="if(event.target===this)this.close()" onclose="oldLoad++" aria-labelledby="old-title">
   <h3 id="old-title">aykakeiboから取り込む</h3>
   <p class="hint" id="old-hint"></p>
+  <div class="tabs" id="old-sources" style="margin:12px 0 0;"></div>
   <div class="old-list" id="old-list"></div>
   <div class="actions">
     <button class="secondary" type="button" onclick="document.getElementById('old-file').click()">ファイルを選ぶ</button>
@@ -291,6 +292,7 @@
 // 旧アプリ(aykakeibo)と同じドメインで公開しても混ざらないよう、別のキーを使う
 const STORAGE_KEY = 'weekly_kakeibo_state';
 const OLD_STORAGE_KEY = 'kakeibo_state'; // 旧アプリのデータ。読むだけで、書き込まない
+const OLD_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxF-Kdy-XhhE6fm2_zjrf1AfRr5u0i3dfFkGvGsPQLM5LL9DHdNTN0DzNScKXz9BtP3ew/exec'; // 旧アプリの同期先。GETで読むだけで、POSTしない
 const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'tag-chokin', 'NISA':'tag-nisa', 'JO1':'tag-jo1', 'その他':'tag-sonota' };
 
 // ===== STATE =====
@@ -608,14 +610,21 @@ function changeTemplate(id, values) {
 }
 
 // ===== IMPORT FROM AYKAKEIBO =====
-let oldItems = []; // 取り込み候補 [{day, category, item, amount, checked, dup}]
+let oldSources = []; // 取り込み元 [{label, updatedAt, items, skipped}]
+let oldItems = [];   // 表示中の候補 [{day, category, item, amount, mine, same}]
+let oldLoad = 0;     // 読み込みの通し番号。閉じたり別の元を選んだあとに届いた結果を捨てる
 
-// 旧アプリのデータからデフォルト支出を取り出す。旧アプリのデータでなければ null
-function parseOldDefaults(text) {
-  let list = null;
-  try { list = JSON.parse(text).settings.defaults; } catch (e) { return null; }
+// 旧アプリのデータ(そのまま or 同期用の封筒 {schema:2, payload, updatedAt})から
+// デフォルト支出を取り出す。旧アプリのデータでなければ null
+function parseOldDefaults(text, label) {
+  let list = null, updatedAt = 0;
+  try {
+    const raw = JSON.parse(text);
+    const old = raw.schema === 2 && raw.payload ? raw.payload : raw;
+    list = old.settings.defaults;
+    updatedAt = raw.updatedAt || (old.meta && old.meta.updatedAt) || 0;
+  } catch (e) { return null; }
   if (!Array.isArray(list) || list.some(e => !e || !('defId' in e || 'category' in e) || 'id' in e)) return null;
-  const mine = state.settings.defaults.filter(e => !e.until);
   // 「貯金使用」などは現金の支出ではなく、マイナス額(値引き)はこのアプリで扱えないので除く
   const items = list
     .map(e => ({
@@ -624,18 +633,50 @@ function parseOldDefaults(text) {
       item: String(e.item || ''),
       amount: Math.round(Number(e.amount)) || 0
     }))
-    .filter(e => Object.hasOwn(CATEGORIES, e.category) && e.amount > 0)
-    .map(e => {
-      const dup = mine.some(m => m.category === e.category && m.item === e.item && m.amount === e.amount);
-      return { ...e, dup, checked: !dup };
-    });
-  return { items, skipped: list.length - items.length };
+    .filter(e => Object.hasOwn(CATEGORIES, e.category) && e.amount > 0);
+  return { label, updatedAt, items, skipped: list.length - items.length };
 }
-function openOldImport() {
+
+// 登録済みのものと対応づける。用途と品目が同じなら、金額や日付が違っても同じ支出の更新とみなす
+function matchOldItems(items) {
+  const rest = state.settings.defaults.filter(e => !e.until);
+  const take = test => { const i = rest.findIndex(test); return i < 0 ? null : rest.splice(i, 1)[0]; };
+  const sameName = (m, e) => m.category === e.category && m.item === e.item;
+  const isSame = (m, e) => m.amount === e.amount && (!e.day || m.day === e.day);
+  const exact = items.map(e => take(m => sameName(m, e) && isSame(m, e)));
+  return items.map((e, i) => {
+    const mine = exact[i] || (e.item ? take(m => sameName(m, e)) : null);
+    return { ...e, day: e.day || (mine ? mine.day : 0), mine, same: !!exact[i] };
+  });
+}
+
+async function fetchOldCloud() {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const res = await fetch(OLD_CLOUD_URL + '?t=' + Date.now(), { signal: ctl.signal });
+    return parseOldDefaults(await res.text(), 'クラウド');
+  } catch (e) { return null; } finally { clearTimeout(timer); }
+}
+function setOldHint(text) { document.getElementById('old-hint').textContent = text; }
+
+async function openOldImport() {
+  const load = ++oldLoad;
   let text = null;
-  try { text = localStorage.getItem(OLD_STORAGE_KEY); } catch (e) { /* 読めなければファイルから */ }
-  showOldItems(text && parseOldDefaults(text));
+  try { text = localStorage.getItem(OLD_STORAGE_KEY); } catch (e) { /* 読めなければクラウドかファイルから */ }
+  const local = text && parseOldDefaults(text, 'このブラウザ');
+  oldSources = [];
+  showOldSource(-1);
+  setOldHint('aykakeiboの最新データをクラウドで確認しています…');
   document.getElementById('old').showModal();
+  const cloud = await fetchOldCloud();
+  if (load !== oldLoad) return;
+  // クラウドを優先する(旧アプリは開いて月を動かすだけで更新時刻が進むため、時刻だけでは判断できない)
+  oldSources = [cloud, local].filter(Boolean);
+  showOldSource(oldSources.length ? 0 : -1);
+  if (!cloud) setOldHint(local
+    ? 'クラウドのデータを読めなかったので、このブラウザに残っているデータを表示しています。古い場合は、aykakeiboで保存したバックアップを選んでください。'
+    : 'aykakeiboのデータが見つかりませんでした。aykakeiboの同期画面でバックアップを保存して、そのファイルを選んでください。');
 }
 function readOldFile(ev) {
   const input = ev.target;
@@ -644,43 +685,55 @@ function readOldFile(ev) {
   const reader = new FileReader();
   reader.onload = () => {
     input.value = '';
-    const result = parseOldDefaults(reader.result);
-    if (result) showOldItems(result);
-    else document.getElementById('old-hint').textContent = 'このファイルはaykakeiboのバックアップではないようです。別のファイルを選んでください。';
+    const result = parseOldDefaults(reader.result, 'ファイル');
+    if (!result) { setOldHint('このファイルはaykakeiboのバックアップではないようです。別のファイルを選んでください。'); return; }
+    oldLoad++;
+    oldSources = [result, ...oldSources.filter(x => x.label !== 'ファイル')];
+    showOldSource(0);
   };
   reader.readAsText(file);
 }
-function showOldItems(result) {
-  oldItems = result ? result.items : [];
-  const skipped = result && result.skipped ? `「貯金使用」などの使用分やマイナス額の${result.skipped}件は対象外です。` : '';
-  document.getElementById('old-hint').textContent = oldItems.length
-    ? `取り込むものを選んでください。日付がないものは、支払日を選ぶと取り込めます。${skipped}`
-    : result ? `取り込めるデフォルト支出がありませんでした。${skipped}`
-    : 'この端末ではaykakeiboのデータが見つかりませんでした。aykakeiboの同期画面でバックアップを保存して、そのファイルを選んでください。';
+function showOldSource(index) {
+  const src = oldSources[index];
+  oldItems = src ? matchOldItems(src.items) : [];
+  const time = t => t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' 更新' : '更新日時なし';
+  document.getElementById('old-sources').innerHTML = oldSources.map((x, i) =>
+    `<button class="tab" type="button" aria-pressed="${i === index}" aria-selected="${i === index}" onclick="showOldSource(${i})">${x.label}<br><span style="font-size:11px;font-weight:400;">${time(x.updatedAt)}</span></button>`).join('');
+  if (src) {
+    const skipped = src.skipped ? `「貯金使用」などの使用分やマイナス額の${src.skipped}件は対象外です。` : '';
+    setOldHint(oldItems.length
+      ? `取り込むものを選んでください。日付がないものは、支払日を選ぶと取り込めます。${skipped}`
+      : `取り込めるデフォルト支出がありませんでした。${skipped}`);
+  }
   document.getElementById('old-save').hidden = !oldItems.length;
-  document.getElementById('old-list').innerHTML = oldItems.map((e, i) => `<div class="row">
-      <input type="checkbox" id="old-check-${i}" ${e.checked ? 'checked' : ''}>
+  document.getElementById('old-list').innerHTML = oldItems.map((e, i) => {
+    const note = e.same ? '・登録済み' : e.mine ? `<br>更新(いまは${e.mine.day}日・${yen(e.mine.amount)})` : '';
+    return `<div class="row">
+      <input type="checkbox" id="old-check-${i}" ${e.same ? '' : 'checked'}>
       <label for="old-check-${i}"><span class="row-item">${esc(e.item || e.category)}</span>
-        <span class="hint num">${esc(e.category)}・${yen(e.amount)}${e.dup ? '・登録済み' : ''}</span></label>
+        <span class="hint num">${esc(e.category)}・${yen(e.amount)}${note}</span></label>
       <select id="old-day-${i}" aria-label="${esc(e.item || e.category)}の日付" onchange="this.classList.remove('missing')"></select>
-    </div>`).join('');
+    </div>`;
+  }).join('');
   oldItems.forEach((e, i) => fillDays(`old-day-${i}`, 31, e.day));
 }
 function saveOldImport() {
   const picked = oldItems
     .map((e, i) => ({ e, check: document.getElementById(`old-check-${i}`), day: document.getElementById(`old-day-${i}`) }))
     .filter(x => x.check.checked);
-  if (!picked.length) { document.getElementById('old-hint').textContent = '取り込むものを1つ以上選んでください。'; return; }
+  if (!picked.length) { setOldHint('取り込むものを1つ以上選んでください。'); return; }
   const missing = picked.filter(x => !x.day.value);
   picked.forEach(x => x.day.classList.toggle('missing', !x.day.value));
   if (missing.length) {
-    document.getElementById('old-hint').textContent = `あと${missing.length}件、日付を選んでください(黄色の欄)。取り込まないものはチェックを外してください。`;
+    setOldHint(`あと${missing.length}件、日付を選んでください(黄色の欄)。取り込まないものはチェックを外してください。`);
     missing[0].day.focus();
     return;
   }
-  picked.forEach(({ e, day }) => state.settings.defaults.push({
-    id: newId(), day: Number(day.value), category: e.category, item: e.item, amount: e.amount, since: todayKey()
-  }));
+  picked.forEach(({ e, day }) => {
+    const values = { day: Number(day.value), category: e.category, item: e.item, amount: e.amount };
+    if (e.mine) changeTemplate(e.mine.id, values);
+    else state.settings.defaults.push({ id: newId(), ...values, since: todayKey() });
+  });
   saveData();
   document.getElementById('old').close();
   renderAll();
