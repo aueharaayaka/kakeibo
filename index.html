@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="週家計簿">
+<meta name="theme-color" content="#fde8ef">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<title>週家計簿</title>
+<style>
+  @font-face { font-family: 'LINESeedJP'; src: url('fonts/LINESeedJP-Regular.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+  @font-face { font-family: 'LINESeedJP'; src: url('fonts/LINESeedJP-Bold.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+  :root {
+    color-scheme: light;
+    --pink-bg: #fde8ef;
+    --pink-light: #fdf0f4;
+    --pink-main: #f0518a;
+    --pink-dark: #e8256e;
+    --pink-border: #f9c5d8;
+    --text-dark: #d41b6a;
+    --text-body: #544F58;
+    --text-sub: #7a737f;
+    --white: #ffffff;
+    --bar-fixed: #5a7ad4;   /* 支払い・予定 */
+    --bar-spent: #e8256e;   /* 使った分 */
+    --shadow: 0 2px 8px rgba(240,81,138,0.12);
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    font-family: 'LINESeedJP', sans-serif; background: var(--pink-bg); color: var(--text-body);
+    max-width: 430px; margin: 0 auto; min-height: 100vh; font-size: 14px;
+    padding: calc(env(safe-area-inset-top, 0px) + 16px) 14px calc(env(safe-area-inset-bottom, 0px) + 84px);
+  }
+  button, input, select { font-family: inherit; color: var(--text-body); }
+  button { cursor: pointer; background: none; border: none; }
+  :focus-visible { outline: 2px solid var(--pink-main); outline-offset: 1px; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  /* ===== MONTH HEADER ===== */
+  .month-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .month-nav { width: 44px; height: 44px; color: var(--pink-main); display: flex; align-items: center; justify-content: center; }
+  .month-title { text-align: center; }
+  .month-title h1 { font-size: 24px; color: var(--text-dark); }
+  .today-btn { font-size: 12px; font-weight: 700; color: var(--text-dark); padding: 4px 12px; text-decoration: underline; }
+
+  /* ===== CARD ===== */
+  .card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px; margin-bottom: 12px; }
+  .label { font-size: 12px; font-weight: 700; color: var(--text-dark); }
+  .hint { font-size: 12px; color: var(--text-sub); line-height: 1.6; }
+  .income-row { display: flex; align-items: center; gap: 8px; }
+  .income-row input {
+    flex: 1; min-width: 0; text-align: right; font-size: 18px; font-weight: 700; padding: 8px 10px;
+    border: 1.5px solid var(--pink-border); border-radius: var(--radius); background: var(--pink-light);
+  }
+  .hero { margin-top: 14px; }
+  .hero-value { font-size: 36px; font-weight: 700; color: var(--text-dark); line-height: 1.25; }
+  .hero-value small { font-size: 16px; }
+  .breakdown { margin-top: 10px; border-top: 1px solid var(--pink-bg); padding-top: 8px; }
+  .breakdown div { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; }
+  .breakdown dd { font-weight: 700; }
+  .warn { margin-top: 10px; padding: 8px 10px; border-radius: var(--radius); background: #fff4c2; color: #6b4a00; font-size: 13px; line-height: 1.6; }
+
+  /* ===== ENTRY FORM ===== */
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .tab { flex: 1; padding: 10px; border-radius: 20px; font-size: 14px; font-weight: 700; color: var(--text-dark); background: var(--pink-light); border: 1.5px solid var(--pink-border); }
+  .tab[aria-selected="true"] { background: var(--pink-dark); border-color: var(--pink-dark); color: var(--white); }
+  .form { display: grid; grid-template-columns: 88px 1fr; gap: 8px; }
+  .form input, .form select {
+    width: 100%; min-width: 0; height: 44px; padding: 0 10px; font-size: 16px;
+    border: 1.5px solid var(--pink-border); border-radius: var(--radius); background: var(--white);
+  }
+  .form .wide { grid-column: 1 / -1; }
+  .form .amount-row { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .primary { height: 44px; padding: 0 22px; border-radius: 22px; background: var(--pink-dark); color: var(--white); font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .primary:active { transform: scale(0.97); }
+
+  /* ===== WEEK CARD ===== */
+  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 2px 8px; }
+  .section-head h2 { font-size: 16px; color: var(--text-dark); white-space: nowrap; }
+  .legend { display: flex; gap: 10px; font-size: 11px; }
+  .legend span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .legend i { width: 10px; height: 10px; border-radius: 3px; }
+  .week { padding: 0; overflow: hidden; }
+  .week.now { box-shadow: 0 0 0 2px var(--pink-main), var(--shadow); }
+  .week-top { display: block; width: 100%; text-align: left; padding: 12px 14px; }
+  .week-top:focus-visible { outline-offset: -3px; }
+  .week-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .week-name { font-size: 15px; font-weight: 700; color: var(--text-dark); white-space: nowrap; }
+  .week-range { font-size: 12px; font-weight: 400; color: var(--text-sub); margin-left: 4px; }
+  .badge { font-size: 11px; font-weight: 700; background: var(--pink-dark); color: var(--white); border-radius: 10px; padding: 2px 8px; margin-left: 4px; }
+  .week-left { font-size: 12px; white-space: nowrap; }
+  .week-left b { font-size: 21px; }
+  .minus { color: #b3261e; }
+  .bar { display: flex; gap: 2px; height: 10px; margin: 8px 0 7px; border-radius: 4px; overflow: hidden; background: var(--pink-bg); }
+  .bar i { display: block; height: 100%; }
+  .week-sub { font-size: 12px; color: var(--text-sub); display: flex; justify-content: space-between; gap: 8px; }
+  .chev { transition: transform .2s; flex-shrink: 0; }
+  .open .chev { transform: rotate(180deg); }
+  .week-body { display: none; padding: 0 14px 10px; }
+  .open .week-body { display: block; }
+  .week-body .breakdown { margin-top: 0; }
+
+  /* ===== ROWS ===== */
+  .row { display: flex; align-items: center; border-top: 1px solid var(--pink-bg); min-height: 46px; }
+  .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; text-align: left; padding: 10px 0; }
+  .row-date { font-size: 12px; color: var(--text-sub); width: 36px; flex-shrink: 0; }
+  .row-item { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-amount { font-weight: 700; }
+  .check { width: 40px; height: 44px; margin-left: -8px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .check i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--pink-border); color: transparent; font-size: 13px; font-style: normal; display: flex; align-items: center; justify-content: center; }
+  .check[aria-checked="true"] i { background: var(--bar-fixed); border-color: var(--bar-fixed); color: var(--white); }
+  .check-space { width: 32px; flex-shrink: 0; }
+  .empty { padding: 14px 0; text-align: center; font-size: 13px; color: var(--text-sub); }
+  .tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; white-space: nowrap; flex-shrink: 0; }
+  .tag-shokuhi { background: #fde8b0; color: #7d4e00; }
+  .tag-kotsu   { background: #cce8ff; color: #1f5a99; }
+  .tag-chokin  { background: #f0e0ff; color: #6b3bb5; }
+  .tag-nisa    { background: #d8f5e8; color: #1a6a42; }
+  .tag-jo1     { background: #dde8ff; color: #3a50b4; }
+  .tag-sonota  { background: #f9d0de; color: #a82a55; }
+
+  /* ===== SETTINGS ===== */
+  .page-title { font-size: 22px; color: var(--text-dark); margin: 6px 0 14px; }
+  .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .set-row + .set-row { margin-top: 14px; }
+  .set-row select { height: 44px; font-size: 16px; padding: 0 8px; border: 1.5px solid var(--pink-border); border-radius: var(--radius); background: var(--white); }
+  .set-row input[type=checkbox] { width: 24px; height: 24px; accent-color: var(--pink-dark); flex-shrink: 0; }
+  .secondary { flex: 1; height: 44px; border-radius: 22px; border: 2px solid var(--pink-border); background: var(--white); font-size: 14px; font-weight: 700; color: var(--text-dark); }
+
+  /* ===== NAV / SHEET / TOAST ===== */
+  .bottom-nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; background: var(--white); border-top: 1px solid var(--pink-border); display: flex; z-index: 10; padding-bottom: env(safe-area-inset-bottom); }
+  .nav-btn { flex: 1; min-height: 56px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--text-sub); }
+  .nav-btn.active { color: var(--text-dark); font-weight: 700; }
+  dialog { border: none; width: 100%; max-width: 430px; margin: auto auto 0; border-radius: 20px 20px 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom, 0px) + 24px); color: var(--text-body); }
+  dialog::backdrop { background: rgba(0,0,0,.4); }
+  dialog h3 { font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
+  dialog .form { margin: 12px 0; }
+  .actions { display: flex; gap: 8px; }
+  .actions .primary { flex: 1; }
+  .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); transform: translateX(-50%); background: var(--text-body); color: var(--white); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; width: max-content; max-width: 90%; }
+  .toast.show { opacity: 1; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- HOME -->
+<main id="screen-home" class="screen active">
+  <div class="month-header">
+    <button class="month-nav" onclick="changeMonth(-1)" aria-label="前の月"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+    <div class="month-title">
+      <h1 id="month-title"></h1>
+      <button class="today-btn" id="today-btn" onclick="goToToday()">今月に戻る</button>
+    </div>
+    <button class="month-nav" onclick="changeMonth(1)" aria-label="次の月"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg></button>
+  </div>
+
+  <section class="card">
+    <div class="income-row">
+      <label class="label" for="income">今月の収入</label>
+      <input id="income" type="text" inputmode="numeric" placeholder="金額を入力" autocomplete="off" oninput="onIncome(this)">
+      <span>円</span>
+    </div>
+    <div id="summary"></div>
+  </section>
+
+  <section class="card">
+    <div class="tabs" role="tablist">
+      <button class="tab" id="tab-expense" role="tab" onclick="switchTab('expense')">支出</button>
+      <button class="tab" id="tab-planned" role="tab" onclick="switchTab('planned')">予定支出</button>
+    </div>
+    <form class="form" onsubmit="addEntry(event)">
+      <select id="entry-day" aria-label="日付"></select>
+      <select id="entry-category" class="cat-select" aria-label="用途"></select>
+      <input id="entry-item" class="wide" type="text" placeholder="品目(なくてもOK)" aria-label="品目" autocomplete="off">
+      <div class="amount-row">
+        <input id="entry-amount" type="text" inputmode="numeric" placeholder="金額" aria-label="金額" autocomplete="off" oninput="formatAmount(this)">
+        <button class="primary" type="submit" id="entry-submit"></button>
+      </div>
+    </form>
+  </section>
+
+  <div class="section-head">
+    <h2>週ごとの残り</h2>
+    <div class="legend">
+      <span><i style="background:var(--bar-fixed)"></i>支払い・予定</span>
+      <span><i style="background:var(--bar-spent)"></i>使った</span>
+      <span><i style="background:var(--pink-border)"></i>残り</span>
+    </div>
+  </div>
+  <div id="weeks"></div>
+</main>
+
+<!-- SETTINGS -->
+<main id="screen-settings" class="screen">
+  <h1 class="page-title">設定</h1>
+
+  <section class="card">
+    <h2 class="label">デフォルトの支出</h2>
+    <p class="hint" style="margin:4px 0 10px;">家賃やカード払いなど、毎月決まった日に出ていくお金。月末払いは「31日」にすると、短い月は末日になります。</p>
+    <form class="form" onsubmit="addDefault(event)">
+      <select id="default-day" aria-label="毎月の日付"></select>
+      <select id="default-category" class="cat-select" aria-label="用途"></select>
+      <input id="default-item" class="wide" type="text" placeholder="品目(例: 家賃)" aria-label="品目" autocomplete="off">
+      <div class="amount-row">
+        <input id="default-amount" type="text" inputmode="numeric" placeholder="金額" aria-label="金額" autocomplete="off" oninput="formatAmount(this)">
+        <button class="primary" type="submit">登録</button>
+      </div>
+    </form>
+    <div id="default-list" style="margin-top:12px;"></div>
+  </section>
+
+  <section class="card">
+    <div class="set-row">
+      <label for="week-mode"><span class="label">週の区切り</span></label>
+      <select id="week-mode" onchange="saveSetting('weekMode', this.value)">
+        <option value="four">4週(1・8・15・22日〜)</option>
+        <option value="mon">カレンダー(月曜始まり)</option>
+        <option value="sun">カレンダー(日曜始まり)</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <label for="carry"><span class="label">過不足を次の週へ繰り越す</span><br><span class="hint">終わった週の余りや使いすぎを、残りの週に日数で分けます。</span></label>
+      <input id="carry" type="checkbox" onchange="saveSetting('carry', this.checked)">
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="label">バックアップ</h2>
+    <p class="hint" style="margin:4px 0 10px;">データはこの端末のブラウザにだけ保存されます。機種変更の前などに保存してください。</p>
+    <div class="actions">
+      <button class="secondary" onclick="exportData()">ファイルに保存</button>
+      <button class="secondary" onclick="document.getElementById('import-file').click()">復元する</button>
+      <input id="import-file" type="file" accept=".json,application/json" hidden onchange="importData(event)">
+    </div>
+  </section>
+</main>
+
+<nav class="bottom-nav">
+  <button class="nav-btn active" id="nav-home" onclick="showScreen('home')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>ホーム</button>
+  <button class="nav-btn" id="nav-settings" onclick="showScreen('settings')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>設定</button>
+</nav>
+
+<!-- EDIT SHEET -->
+<dialog id="edit" onclick="if(event.target===this)this.close()" aria-labelledby="edit-title">
+  <h3 id="edit-title"></h3>
+  <p class="hint" id="edit-hint"></p>
+  <form class="form" id="edit-form" onsubmit="saveEdit(event)">
+    <select id="edit-day" aria-label="日付"></select>
+    <select id="edit-category" class="cat-select" aria-label="用途"></select>
+    <input id="edit-item" class="wide" type="text" placeholder="品目" aria-label="品目" autocomplete="off">
+    <input id="edit-amount" class="wide" type="text" inputmode="numeric" placeholder="金額" aria-label="金額" autocomplete="off" oninput="formatAmount(this)">
+  </form>
+  <div class="actions">
+    <button class="secondary" type="button" id="edit-delete" onclick="deleteEdit()">削除</button>
+    <button class="primary" type="submit" form="edit-form">保存</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// ===== CONSTANTS =====
+// 旧アプリ(aykakeibo)と同じドメインで公開しても混ざらないよう、別のキーを使う
+const STORAGE_KEY = 'weekly_kakeibo_state';
+const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'tag-chokin', 'NISA':'tag-nisa', 'JO1':'tag-jo1', 'その他':'tag-sonota' };
+
+// ===== STATE =====
+function emptyState() {
+  return {
+    schema: 1,
+    settings: { weekMode: 'four', carry: true, defaults: [] }, // defaults: [{id, day, category, item, amount, since, until?}]
+    data: {} // 'YYYY-MM' => { income, expenses:[], planned:[], overrides:{}, paid:{} }
+  };
+}
+let state = emptyState();
+let view = { year: 0, month: 0 };  // 表示中の月
+let entryTab = 'expense';
+let editTarget = null;             // { type:'expense'|'planned'|'default'|'template', id }
+let openWeeks = {};                // 週カードの開閉(手動で変えたものだけ)
+
+// ===== STORAGE =====
+function normalizeState(s) {
+  const base = emptyState();
+  if (!s || typeof s !== 'object' || s.schema !== 1 || typeof s.data !== 'object' || !s.data) return null;
+  const settings = { ...base.settings, ...(s.settings || {}) };
+  if (!Array.isArray(settings.defaults)) settings.defaults = [];
+  return { schema: 1, settings, data: s.data };
+}
+function loadData() {
+  try { state = normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY))) || emptyState(); } catch (e) { state = emptyState(); }
+}
+function saveData() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch (e) { showToast('保存できませんでした。空き容量を確認してください'); }
+}
+
+// ===== HELPERS =====
+function monthKey(y, m) { return `${y}-${String(m).padStart(2, '0')}`; }
+function viewKey() { return monthKey(view.year, view.month); }
+function todayKey() { const t = new Date(); return monthKey(t.getFullYear(), t.getMonth() + 1); }
+function prevKey(key) { const [y, m] = key.split('-').map(Number); return m === 1 ? monthKey(y - 1, 12) : monthKey(y, m - 1); }
+function lastDay(y, m) { return new Date(y, m, 0).getDate(); }
+function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function yen(n) { return n.toLocaleString('ja-JP') + '円'; }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`); }
+function sum(list) { return list.reduce((s, e) => s + e.amount, 0); }
+function monthData(key) {
+  const d = state.data[key] || (state.data[key] = {});
+  if (!d.income) d.income = 0;
+  ['expenses', 'planned'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  ['overrides', 'paid'].forEach(k => { if (!d[k]) d[k] = {}; });
+  return d;
+}
+function parseAmount(text) {
+  const raw = text.replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^0-9]/g, '');
+  return raw ? parseInt(raw.slice(0, 10), 10) : 0;
+}
+function formatAmount(el) {
+  if (el._ime) return;
+  const n = parseAmount(el.value);
+  el.value = n ? n.toLocaleString('ja-JP') : '';
+}
+
+// ===== WEEKS =====
+function splitWeeks(y, m, mode) {
+  const last = lastDay(y, m);
+  if (mode === 'four') return [[1, 7], [8, 14], [15, 21], [22, last]].map(([from, to]) => ({ from, to }));
+  const startDow = mode === 'sun' ? 0 : 1;
+  const weeks = [];
+  for (let d = 1; d <= last; d++) {
+    if (d === 1 || new Date(y, m - 1, d).getDay() === startDow) weeks.push({ from: d, to: d });
+    else weeks[weeks.length - 1].to = d;
+  }
+  return weeks;
+}
+
+// total を日数の比で分ける。累積で丸めるので合計は必ず total と一致する
+function splitByDays(total, weeks) {
+  const all = weeks.reduce((s, w) => s + w.to - w.from + 1, 0);
+  let days = 0, done = 0;
+  return weeks.map(w => {
+    days += w.to - w.from + 1;
+    const upTo = Math.round(total * days / all);
+    const share = upTo - done;
+    done = upTo;
+    return share;
+  });
+}
+
+// ===== BUDGET =====
+// その月の支払い(デフォルト+予定支出)
+function scheduledFor(key) {
+  const [y, m] = key.split('-').map(Number);
+  const d = monthData(key);
+  const defaults = state.settings.defaults
+    .filter(e => e.since <= key && (!e.until || key <= e.until))
+    .map(e => ({ ...e, ...(d.overrides[e.id] || {}), id: e.id, type: 'default' }))
+    .filter(e => !e.deleted);
+  return [...defaults, ...d.planned.map(e => ({ ...e, type: 'planned' }))]
+    .map(e => ({ ...e, day: Math.min(e.day, lastDay(y, m)), paid: !!d.paid[e.id] }));
+}
+
+// 週の予算 = その週の支払い・予定 + 生活費(収入から全支払いを引いた残りを日数で配分)
+// 支払いの多い週は多く、何もない週は少なくなる
+function computeMonth(key, now) {
+  const [y, m] = key.split('-').map(Number);
+  const d = monthData(key);
+  const scheduled = scheduledFor(key);
+  const living = d.income - sum(scheduled);
+  const nowKey = monthKey(now.getFullYear(), now.getMonth() + 1);
+  const today = key === nowKey ? now.getDate() : (key < nowKey ? 99 : 0);
+
+  const weeks = splitWeeks(y, m, state.settings.weekMode);
+  const inWeek = (list, w) => list.filter(e => w.from <= e.day && e.day <= w.to);
+  const shares = splitByDays(living, weeks);
+  weeks.forEach((w, i) => {
+    w.no = i + 1;
+    w.scheduled = inWeek(scheduled, w);
+    w.expenses = inWeek(d.expenses, w);
+    w.scheduledTotal = sum(w.scheduled);
+    w.spent = sum(w.expenses);
+    w.share = shares[i];
+    w.carry = 0;
+    w.past = w.to < today;
+    w.now = w.from <= today && today <= w.to;
+  });
+
+  // 終わった週の過不足を、今週以降に日数で配分する(月が終わったら繰り越し先がないので配分しない)
+  const rest = weeks.filter(w => !w.past);
+  const carried = state.settings.carry && rest.length > 0 && rest.length < weeks.length;
+  if (carried) {
+    const diff = weeks.filter(w => w.past).reduce((s, w) => s + w.share - w.spent, 0);
+    splitByDays(diff, rest).forEach((c, i) => { rest[i].carry = c; });
+  }
+  weeks.forEach(w => {
+    w.budget = w.scheduledTotal + w.share + w.carry;
+    w.left = w.share + w.carry - w.spent;
+    w.carriedOut = carried && w.past;
+  });
+
+  const spent = sum(d.expenses);
+  return {
+    income: d.income, weeks, spent, living,
+    scheduledTotal: sum(scheduled),
+    left: living - spent,
+    onHand: d.income - spent - sum(scheduled.filter(e => e.paid))
+  };
+}
+
+// ===== RENDER =====
+function renderAll() {
+  const d = monthData(viewKey());
+  document.getElementById('month-title').textContent = `${view.year}年${view.month}月`;
+  document.getElementById('today-btn').hidden = viewKey() === todayKey();
+  document.getElementById('income').value = d.income ? d.income.toLocaleString('ja-JP') : '';
+  renderBudget();
+  renderDefaults();
+  document.getElementById('week-mode').value = state.settings.weekMode;
+  document.getElementById('carry').checked = state.settings.carry;
+}
+
+function renderBudget() {
+  const b = computeMonth(viewKey(), new Date());
+  let warn = '';
+  if (!b.income) warn = '収入を入力すると、週ごとに使える金額が出ます。';
+  else if (b.living < 0) warn = `支払いと予定支出が、収入を${yen(-b.living)}超えています。`;
+  document.getElementById('summary').innerHTML = `
+    <div class="hero">
+      <div class="label">今月あと使えるお金</div>
+      <div class="hero-value num ${b.left < 0 ? 'minus' : ''}">${b.left.toLocaleString('ja-JP')}<small>円</small></div>
+    </div>
+    <dl class="breakdown">
+      <div><dt>支払い・予定支出</dt><dd class="num">${yen(b.scheduledTotal)}</dd></div>
+      <div><dt>使ったお金</dt><dd class="num">${yen(b.spent)}</dd></div>
+      <div><dt>いま手元にある額<span class="hint">(未払い分を含む)</span></dt><dd class="num">${yen(b.onHand)}</dd></div>
+    </dl>
+    ${warn ? `<p class="warn">${warn}</p>` : ''}`;
+  document.getElementById('weeks').innerHTML = b.weeks.map(renderWeek).join('');
+}
+
+function isWeekOpen(w) {
+  const k = `${viewKey()}/${state.settings.weekMode}/${w.no}`;
+  return k in openWeeks ? openWeeks[k] : w.now;
+}
+
+function renderWeek(w) {
+  const open = isWeekOpen(w);
+  const scale = Math.max(w.budget, w.scheduledTotal + w.spent, 1);
+  const seg = (v, color) => v > 0 ? `<i style="width:${v / scale * 100}%;background:${color}"></i>` : '';
+  const leftSeg = w.left > 0 ? `<i style="flex:1;background:var(--pink-border)"></i>` : '';
+  const leftLabel = w.left < 0 ? 'オーバー' : (w.past ? '余り' : '残り');
+  const range = w.from === w.to ? `${view.month}/${w.from}` : `${view.month}/${w.from}〜${view.month}/${w.to}`;
+  const rows = [...w.scheduled, ...w.expenses.map(e => ({ ...e, type: 'expense' }))].sort((a, b) => a.day - b.day);
+  const carryRow = w.carry ? `<div><dt>前の週からの繰り越し</dt><dd class="num">${w.carry > 0 ? '+' : ''}${yen(w.carry)}</dd></div>` : '';
+  return `
+  <section class="card week ${w.now ? 'now' : ''} ${open ? 'open' : ''}">
+    <button class="week-top" onclick="toggleWeek(${w.no}, ${!open})" aria-expanded="${open}">
+      <span class="week-line">
+        <span class="week-name">${w.no}週目<span class="week-range">${range}</span>${w.now ? '<span class="badge">今週</span>' : ''}</span>
+        <span class="week-left num ${w.left < 0 ? 'minus' : ''}">${leftLabel} <b>${Math.abs(w.left).toLocaleString('ja-JP')}</b>円</span>
+      </span>
+      <span class="bar" aria-hidden="true">${seg(w.scheduledTotal, 'var(--bar-fixed)')}${seg(w.spent, 'var(--bar-spent)')}${leftSeg}</span>
+      <span class="week-sub">
+        <span class="num">この週の予算 ${yen(w.budget)}${w.carriedOut && w.left ? '・次の週へ繰り越し済み' : ''}</span>
+        <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </span>
+    </button>
+    <div class="week-body">
+      <dl class="breakdown">
+        <div><dt>支払い・予定支出</dt><dd class="num">${yen(w.scheduledTotal)}</dd></div>
+        <div><dt>生活費の割り当て</dt><dd class="num">${yen(w.share)}</dd></div>
+        ${carryRow}
+        <div><dt>使ったお金</dt><dd class="num">${w.spent ? '-' : ''}${yen(w.spent)}</dd></div>
+      </dl>
+      ${rows.map(renderRow).join('') || '<div class="empty">この週の登録はありません</div>'}
+    </div>
+  </section>`;
+}
+
+function renderRow(e) {
+  const name = esc(e.item || e.category);
+  const check = e.type === 'expense' ? '<span class="check-space"></span>'
+    : `<button class="check" role="checkbox" aria-checked="${e.paid}" aria-label="${name}を支払い済みにする" onclick="togglePaid('${esc(e.id)}')"><i>✓</i></button>`;
+  return `<div class="row">${check}
+    <button class="row-main" onclick="openEdit('${e.type}','${esc(e.id)}')">
+      <span class="row-date num">${view.month}/${e.day}</span>
+      <span class="tag ${CATEGORIES[e.category] || 'tag-sonota'}">${esc(e.category)}</span>
+      <span class="row-item">${name}</span>
+      <span class="row-amount num">${yen(e.amount)}</span>
+    </button></div>`;
+}
+
+function renderDefaults() {
+  const list = state.settings.defaults.filter(e => !e.until).sort((a, b) => a.day - b.day);
+  document.getElementById('default-list').innerHTML = list.length
+    ? list.map(e => `<div class="row"><button class="row-main" onclick="openEdit('template','${esc(e.id)}')">
+        <span class="row-date num">${e.day}日</span>
+        <span class="tag ${CATEGORIES[e.category] || 'tag-sonota'}">${esc(e.category)}</span>
+        <span class="row-item">${esc(e.item || e.category)}</span>
+        <span class="row-amount num">${yen(e.amount)}</span></button></div>`).join('')
+      + `<div class="row"><span class="row-main label">毎月の合計</span><b class="num">${yen(sum(list))}</b></div>`
+    : '<div class="empty">まだ登録がありません</div>';
+}
+
+// ===== HOME ACTIONS =====
+function onIncome(el) {
+  if (el._ime) return;
+  formatAmount(el);
+  monthData(viewKey()).income = parseAmount(el.value);
+  saveData();
+  renderBudget();
+}
+function toggleWeek(no, open) {
+  openWeeks[`${viewKey()}/${state.settings.weekMode}/${no}`] = open;
+  renderBudget();
+}
+function togglePaid(id) {
+  const paid = monthData(viewKey()).paid;
+  if (paid[id]) delete paid[id]; else paid[id] = true;
+  saveData();
+  renderBudget();
+}
+function switchTab(tab) {
+  entryTab = tab;
+  ['expense', 'planned'].forEach(t => document.getElementById('tab-' + t).setAttribute('aria-selected', t === tab));
+  document.getElementById('entry-submit').textContent = tab === 'expense' ? '支出を登録' : '予定を登録';
+}
+function readForm(prefix) {
+  const val = f => document.getElementById(`${prefix}-${f}`).value;
+  const e = { day: Number(val('day')), category: val('category'), item: val('item').trim(), amount: parseAmount(val('amount')) };
+  if (!e.day) { showToast('日付を選んでください'); return null; }
+  if (!e.category) { showToast('用途を選んでください'); return null; }
+  if (!e.amount) { showToast('金額を入力してください'); return null; }
+  return e;
+}
+function clearForm(prefix) {
+  ['item', 'amount'].forEach(f => { document.getElementById(`${prefix}-${f}`).value = ''; });
+  document.activeElement.blur();
+}
+function addEntry(ev) {
+  ev.preventDefault();
+  const e = readForm('entry');
+  if (!e) return;
+  monthData(viewKey())[entryTab === 'expense' ? 'expenses' : 'planned'].push({ id: newId(), ...e });
+  saveData();
+  clearForm('entry');
+  renderBudget();
+  showToast(entryTab === 'expense' ? '支出を登録しました' : '予定支出を登録しました');
+}
+
+// ===== DEFAULTS =====
+function addDefault(ev) {
+  ev.preventDefault();
+  const e = readForm('default');
+  if (!e) return;
+  state.settings.defaults.push({ id: newId(), ...e, since: todayKey() });
+  saveData();
+  clearForm('default');
+  renderAll();
+  showToast('デフォルトの支出を登録しました');
+}
+// 変更・削除は今月から反映し、過去の月は当時の内容のまま残す
+function changeTemplate(id, values) {
+  const list = state.settings.defaults;
+  const i = list.findIndex(e => e.id === id);
+  const cur = todayKey();
+  if (list[i].since < cur) {
+    const old = { ...list[i], id: newId(), until: prevKey(cur) };
+    Object.keys(state.data).filter(k => k < cur).forEach(k => {
+      ['overrides', 'paid'].forEach(f => {
+        const map = monthData(k)[f];
+        if (id in map) { map[old.id] = map[id]; delete map[id]; }
+      });
+    });
+    list.push(old);
+  }
+  if (values) list[i] = { ...list[i], ...values, since: list[i].since < cur ? cur : list[i].since };
+  else list.splice(i, 1);
+}
+
+// ===== EDIT SHEET =====
+function openEdit(type, id) {
+  const d = monthData(viewKey());
+  const src = { expense: d.expenses, planned: d.planned, default: scheduledFor(viewKey()), template: state.settings.defaults }[type];
+  const e = src.find(x => x.id === id);
+  if (!e) return;
+  editTarget = { type, id };
+  document.getElementById('edit-title').textContent = { expense: '支出を編集', planned: '予定支出を編集', default: `${view.month}月の支払いを編集`, template: 'デフォルトの支出を編集' }[type];
+  document.getElementById('edit-hint').textContent = { expense: '', planned: '', default: 'この月だけ変わります。毎月の内容は設定で変えられます。', template: '今月から反映されます。先月までの記録は変わりません。' }[type];
+  document.getElementById('edit-delete').textContent = type === 'default' ? 'この月だけ外す' : '削除';
+  fillDays('edit-day', type === 'template' ? 31 : lastDay(view.year, view.month), e.day);
+  document.getElementById('edit-category').value = e.category;
+  document.getElementById('edit-item').value = e.item || '';
+  document.getElementById('edit-amount').value = e.amount.toLocaleString('ja-JP');
+  document.getElementById('edit').showModal();
+}
+function finishEdit(msg) {
+  saveData();
+  document.getElementById('edit').close();
+  renderAll();
+  showToast(msg);
+}
+function saveEdit(ev) {
+  ev.preventDefault();
+  const e = readForm('edit');
+  if (!e) return;
+  const { type, id } = editTarget;
+  const d = monthData(viewKey());
+  if (type === 'template') changeTemplate(id, e);
+  else if (type === 'default') d.overrides[id] = e;
+  else Object.assign(d[type === 'expense' ? 'expenses' : 'planned'].find(x => x.id === id), e);
+  finishEdit('保存しました');
+}
+function deleteEdit() {
+  const { type, id } = editTarget;
+  if (!confirm(type === 'default' ? 'この月の支払いから外しますか？' : '削除しますか？')) return;
+  const d = monthData(viewKey());
+  if (type === 'template') changeTemplate(id, null);
+  else if (type === 'default') d.overrides[id] = { deleted: true };
+  else {
+    const f = type === 'expense' ? 'expenses' : 'planned';
+    d[f] = d[f].filter(x => x.id !== id);
+    delete d.paid[id];
+  }
+  finishEdit(type === 'default' ? 'この月から外しました' : '削除しました');
+}
+
+// ===== NAVIGATION =====
+function setMonth(y, m) {
+  view = { year: y, month: m };
+  const t = new Date();
+  fillDays('entry-day', lastDay(y, m), viewKey() === todayKey() ? t.getDate() : 1);
+  renderAll();
+}
+function changeMonth(delta) {
+  const d = new Date(view.year, view.month - 1 + delta, 1);
+  setMonth(d.getFullYear(), d.getMonth() + 1);
+}
+function goToToday() { const t = new Date(); setMonth(t.getFullYear(), t.getMonth() + 1); }
+function showScreen(name) {
+  ['home', 'settings'].forEach(n => {
+    document.getElementById('screen-' + n).classList.toggle('active', n === name);
+    document.getElementById('nav-' + n).classList.toggle('active', n === name);
+  });
+  window.scrollTo(0, 0);
+}
+function saveSetting(key, value) {
+  state.settings[key] = value;
+  saveData();
+  renderBudget();
+}
+
+// ===== BACKUP =====
+function exportData() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+  const a = document.createElement('a');
+  const t = new Date();
+  a.href = url;
+  a.download = `weekly_kakeibo_${todayKey()}-${String(t.getDate()).padStart(2, '0')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function importData(ev) {
+  const input = ev.target;
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let next = null;
+    try { next = normalizeState(JSON.parse(reader.result)); } catch (e) { /* 下でまとめて知らせる */ }
+    input.value = '';
+    if (!next) { showToast('このアプリのバックアップではありません'); return; }
+    if (!confirm('いまのデータをすべて置き換えて復元しますか？')) return;
+    state = next;
+    saveData();
+    renderAll();
+    showToast('復元しました');
+  };
+  reader.readAsText(file);
+}
+
+// ===== UI PARTS =====
+function fillDays(id, max, selected) {
+  let html = selected ? '' : '<option value="">日付</option>';
+  for (let i = 1; i <= max; i++) html += `<option value="${i}">${i}日</option>`;
+  const el = document.getElementById(id);
+  el.innerHTML = html;
+  el.value = selected || '';
+}
+let toastTimer = null;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
+}
+// 日本語入力の変換中は金額を整形しない
+document.addEventListener('compositionstart', e => { e.target._ime = true; });
+document.addEventListener('compositionend', e => { e.target._ime = false; if (e.target.oninput) e.target.oninput(e); });
+
+// ===== INIT =====
+document.querySelectorAll('.cat-select').forEach(el => {
+  el.innerHTML = '<option value="">用途</option>' + Object.keys(CATEGORIES).map(c => `<option>${c}</option>`).join('');
+});
+loadData();
+fillDays('default-day', 31, 0);
+switchTab('expense');
+goToToday();
+// 開いたまま日付が変わったとき、今週の表示を更新する
+let lastSeen = new Date().toDateString();
+document.addEventListener('visibilitychange', () => {
+  const now = new Date().toDateString();
+  if (!document.hidden && now !== lastSeen) { lastSeen = now; goToToday(); }
+});
+</script>
+</body>
+</html>
