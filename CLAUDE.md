@@ -7,6 +7,12 @@
 - `fonts/` — LINESeedJP(woff2)
 - `icon.png` — ホーム画面用アイコン(180x180)
 
+## ◯月分の期間(`periodOf()`)
+- `data[key].cert`(失業手当の認定日)がある月は、認定日の**2営業日後**から、次の月分が始まる前日まで。次が未入力なら4週間後を認定日とみなす。前の認定日もなければ暦の1日〜末日
+- 営業日は土日・祝日・12/29〜1/3 を除く。祝日は `holidaysOf()` で計算
+- 期間は隙間も重なりもない。順番が崩れる認定日は `setCert()` で拒否する
+- 期間は暦月をまたぐ。`income` と `cert` は「◯月分」のキーに、支出・予定・overrides・paid は**日付の暦月**のキーに入れる(期間が変わってもデータの移動は不要)。画面で集めるときは `entriesIn()` / `scheduledFor()` を使う
+
 ## 振り分けの計算(`computeMonth()`)
 - 生活費 = 収入 − その月の支払い(デフォルト + 予定支出)の合計
 - 週の予算 = その週の支払い + 生活費を**日数の比**で分けた額 + 繰り越し
@@ -17,7 +23,7 @@
 ## データ
 - localStorage キーは `weekly_kakeibo_state`。旧アプリの `kakeibo_state` とは**同じドメインで共有される**ので、混ぜない・上書きしない
 - `settings.defaults[]`: `{id, day, category, item, amount, since, until?}`。編集・削除は今月から反映し、過去分は `until` 付きの複製として残す(`changeTemplate()`)
-- `data['YYYY-MM']`: `{income, expenses[], planned[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
+- `data['YYYY-MM']`: `{income, cert?, expenses[], planned[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
 - aykakeibo からの取り込み: 旧アプリのクラウド(GETのみ。**POSTすると旧アプリのデータを壊す**)、同じブラウザの `kakeibo_state`(読み取り専用)、バックアップJSONの `settings.defaults` だけを使う。ブラウザ内のデータは古いことがあるのでクラウドを優先。用途と品目が同じ登録済みの支出は更新扱い。日付なしは取り込み時に選ばせる。「〜使用」カテゴリとマイナス額は対象外
 - 日付は月内の日(数値)。31日のデフォルトは短い月では末日に丸める
 
