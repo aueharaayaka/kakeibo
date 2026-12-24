@@ -142,6 +142,13 @@
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h3 { font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
   dialog .form { margin: 12px 0; }
+  .old-list { max-height: 46vh; overflow-y: auto; margin: 12px 0; }
+  .old-list .row { gap: 8px; padding: 4px 0; }
+  .old-list input { width: 24px; height: 24px; accent-color: var(--pink-dark); flex-shrink: 0; }
+  .old-list label { flex: 1; min-width: 0; }
+  .old-list label .row-item { display: block; }
+  .old-list select { width: 84px; height: 44px; flex-shrink: 0; font-size: 16px; padding: 0 6px; border: 1.5px solid var(--pink-border); border-radius: var(--radius); background: var(--white); }
+  .old-list select.missing { border-color: var(--pink-dark); background: #fff4c2; }
   .actions { display: flex; gap: 8px; }
   .actions .primary { flex: 1; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); transform: translateX(-50%); background: var(--text-body); color: var(--white); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; width: max-content; max-width: 90%; }
@@ -215,6 +222,7 @@
       </div>
     </form>
     <div id="default-list" style="margin-top:12px;"></div>
+    <div class="actions" style="margin-top:12px;"><button class="secondary" onclick="openOldImport()">aykakeiboから取り込む</button></div>
   </section>
 
   <section class="card">
@@ -264,12 +272,25 @@
   </div>
 </dialog>
 
+<!-- OLD APP IMPORT SHEET -->
+<dialog id="old" onclick="if(event.target===this)this.close()" aria-labelledby="old-title">
+  <h3 id="old-title">aykakeiboから取り込む</h3>
+  <p class="hint" id="old-hint"></p>
+  <div class="old-list" id="old-list"></div>
+  <div class="actions">
+    <button class="secondary" type="button" onclick="document.getElementById('old-file').click()">ファイルを選ぶ</button>
+    <button class="primary" type="button" id="old-save" onclick="saveOldImport()">取り込む</button>
+  </div>
+  <input id="old-file" type="file" accept=".json,application/json" hidden onchange="readOldFile(event)">
+</dialog>
+
 <div class="toast" id="toast" role="status"></div>
 
 <script>
 // ===== CONSTANTS =====
 // 旧アプリ(aykakeibo)と同じドメインで公開しても混ざらないよう、別のキーを使う
 const STORAGE_KEY = 'weekly_kakeibo_state';
+const OLD_STORAGE_KEY = 'kakeibo_state'; // 旧アプリのデータ。読むだけで、書き込まない
 const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'tag-chokin', 'NISA':'tag-nisa', 'JO1':'tag-jo1', 'その他':'tag-sonota' };
 
 // ===== STATE =====
@@ -584,6 +605,86 @@ function changeTemplate(id, values) {
   }
   if (values) list[i] = { ...list[i], ...values, since: list[i].since < cur ? cur : list[i].since };
   else list.splice(i, 1);
+}
+
+// ===== IMPORT FROM AYKAKEIBO =====
+let oldItems = []; // 取り込み候補 [{day, category, item, amount, checked, dup}]
+
+// 旧アプリのデータからデフォルト支出を取り出す。旧アプリのデータでなければ null
+function parseOldDefaults(text) {
+  let list = null;
+  try { list = JSON.parse(text).settings.defaults; } catch (e) { return null; }
+  if (!Array.isArray(list) || list.some(e => !e || !('defId' in e || 'category' in e) || 'id' in e)) return null;
+  const mine = state.settings.defaults.filter(e => !e.until);
+  // 「貯金使用」などは現金の支出ではなく、マイナス額(値引き)はこのアプリで扱えないので除く
+  const items = list
+    .map(e => ({
+      day: Number.isInteger(e.day) && e.day >= 1 && e.day <= 31 ? e.day : 0,
+      category: e.category === '外食' ? '食費' : e.category,
+      item: String(e.item || ''),
+      amount: Math.round(Number(e.amount)) || 0
+    }))
+    .filter(e => Object.hasOwn(CATEGORIES, e.category) && e.amount > 0)
+    .map(e => {
+      const dup = mine.some(m => m.category === e.category && m.item === e.item && m.amount === e.amount);
+      return { ...e, dup, checked: !dup };
+    });
+  return { items, skipped: list.length - items.length };
+}
+function openOldImport() {
+  let text = null;
+  try { text = localStorage.getItem(OLD_STORAGE_KEY); } catch (e) { /* 読めなければファイルから */ }
+  showOldItems(text && parseOldDefaults(text));
+  document.getElementById('old').showModal();
+}
+function readOldFile(ev) {
+  const input = ev.target;
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    input.value = '';
+    const result = parseOldDefaults(reader.result);
+    if (result) showOldItems(result);
+    else document.getElementById('old-hint').textContent = 'このファイルはaykakeiboのバックアップではないようです。別のファイルを選んでください。';
+  };
+  reader.readAsText(file);
+}
+function showOldItems(result) {
+  oldItems = result ? result.items : [];
+  const skipped = result && result.skipped ? `「貯金使用」などの使用分やマイナス額の${result.skipped}件は対象外です。` : '';
+  document.getElementById('old-hint').textContent = oldItems.length
+    ? `取り込むものを選んでください。日付がないものは、支払日を選ぶと取り込めます。${skipped}`
+    : result ? `取り込めるデフォルト支出がありませんでした。${skipped}`
+    : 'この端末ではaykakeiboのデータが見つかりませんでした。aykakeiboの同期画面でバックアップを保存して、そのファイルを選んでください。';
+  document.getElementById('old-save').hidden = !oldItems.length;
+  document.getElementById('old-list').innerHTML = oldItems.map((e, i) => `<div class="row">
+      <input type="checkbox" id="old-check-${i}" ${e.checked ? 'checked' : ''}>
+      <label for="old-check-${i}"><span class="row-item">${esc(e.item || e.category)}</span>
+        <span class="hint num">${esc(e.category)}・${yen(e.amount)}${e.dup ? '・登録済み' : ''}</span></label>
+      <select id="old-day-${i}" aria-label="${esc(e.item || e.category)}の日付" onchange="this.classList.remove('missing')"></select>
+    </div>`).join('');
+  oldItems.forEach((e, i) => fillDays(`old-day-${i}`, 31, e.day));
+}
+function saveOldImport() {
+  const picked = oldItems
+    .map((e, i) => ({ e, check: document.getElementById(`old-check-${i}`), day: document.getElementById(`old-day-${i}`) }))
+    .filter(x => x.check.checked);
+  if (!picked.length) { document.getElementById('old-hint').textContent = '取り込むものを1つ以上選んでください。'; return; }
+  const missing = picked.filter(x => !x.day.value);
+  picked.forEach(x => x.day.classList.toggle('missing', !x.day.value));
+  if (missing.length) {
+    document.getElementById('old-hint').textContent = `あと${missing.length}件、日付を選んでください(黄色の欄)。取り込まないものはチェックを外してください。`;
+    missing[0].day.focus();
+    return;
+  }
+  picked.forEach(({ e, day }) => state.settings.defaults.push({
+    id: newId(), day: Number(day.value), category: e.category, item: e.item, amount: e.amount, since: todayKey()
+  }));
+  saveData();
+  document.getElementById('old').close();
+  renderAll();
+  showToast(`${picked.length}件を取り込みました`);
 }
 
 // ===== EDIT SHEET =====
