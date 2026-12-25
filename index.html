@@ -294,6 +294,23 @@
   </section>
 
   <section class="card">
+    <h2 class="label">家計簿ビューの共有</h2>
+    <div id="view-off">
+      <p class="hint" style="margin-top:4px;">週の予算・支出の内訳・残金を、ほかの人に見せるための閲覧専用アプリです。<a href="https://github.com/aueharaayaka/aykyosan/blob/HEAD/gateway/README.md" target="_blank" rel="noopener">準備の手順</a>で作った閲覧用のURLか、いま使っている共有リンクを貼り付けてください。</p>
+      <input class="url-input" id="view-url" type="text" inputmode="url" placeholder="閲覧用のURL または 共有リンク" aria-label="閲覧用のURLまたは共有リンク" autocomplete="off" autocapitalize="off">
+      <div class="actions"><button class="primary" id="view-save" onclick="saveViewUrl()">登録</button></div>
+    </div>
+    <div id="view-on">
+      <p class="hint" style="margin:4px 0 10px;">リンクを知っている人は誰でも見られます。見せたい人にだけ送ってください。書き換えはできません。</p>
+      <div class="actions">
+        <button class="secondary" onclick="copyViewLink()">共有リンクをコピー</button>
+        <button class="secondary" onclick="window.open(viewLink(), '_blank', 'noopener')">ビューを開く</button>
+      </div>
+      <button class="link-btn" onclick="resetView()">ビューをリセット</button>
+    </div>
+  </section>
+
+  <section class="card">
     <h2 class="label">バックアップ</h2>
     <p class="hint" style="margin:4px 0 10px;">データをファイルに書き出します。機種変更の前などに保存してください。</p>
     <div class="actions">
@@ -640,6 +657,7 @@ function renderAll() {
   document.getElementById('income').value = d.income ? d.income.toLocaleString('ja-JP') : '';
   renderBudget();
   renderDefaults();
+  renderViewShare();
   document.getElementById('week-mode').value = state.settings.weekMode;
   document.getElementById('carry').checked = state.settings.carry;
 }
@@ -977,6 +995,54 @@ function saveSetting(key, value) {
   state.settings[key] = value;
   saveData();
   renderBudget();
+}
+
+// ===== 家計簿ビュー(aykyosan)の共有リンク =====
+// リンクはここからだけ配る。settings.viewId は閲覧専用の窓口のIDで、同期しているほかの端末にも届く
+const VIEW_PAGE = 'https://aueharaayaka.github.io/aykyosan/';
+function viewLink() { return `${VIEW_PAGE}#${state.settings.viewId}`; }
+function renderViewShare() {
+  document.getElementById('view-off').hidden = !!state.settings.viewId;
+  document.getElementById('view-on').hidden = !state.settings.viewId;
+}
+async function saveViewUrl() {
+  const text = document.getElementById('view-url').value.trim();
+  const m = text.match(/^https:\/\/script\.google\.com\/macros\/s\/([\w-]{20,200})\/exec$/) || (text.startsWith(VIEW_PAGE) && text.match(/#([\w-]{20,200})$/));
+  if (!m) { showToast('閲覧用のURLか共有リンクを貼り付けてください'); return; }
+  // 同期URLは読み書きできるので、共有リンクにしない
+  const syncUrl = 'これは同期URLなので共有できません。閲覧用のURLを貼り付けてください';
+  if (sync.url.includes(`/${m[1]}/`)) { showToast(syncUrl); return; }
+  const btn = document.getElementById('view-save');
+  btn.disabled = true;
+  btn.textContent = '確認中…';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 30000);
+  try {
+    const res = await fetch(`https://script.google.com/macros/s/${m[1]}/exec?t=${Date.now()}`, { signal: ctl.signal });
+    const d = JSON.parse(await res.text());
+    if (d.app === 'weekly-kakeibo') { showToast(syncUrl); return; }
+    if (d.app !== 'aykyosan' || !d.ok) throw new Error('unexpected response');
+    state.settings.viewId = m[1];
+    saveData();
+    document.getElementById('view-url').value = '';
+    renderViewShare();
+    showToast('登録しました');
+  } catch (e) {
+    showToast('確認できませんでした。URLと通信を確認してください');
+  } finally {
+    clearTimeout(timer);
+    btn.disabled = false;
+    btn.textContent = '登録';
+  }
+}
+function copyViewLink() {
+  navigator.clipboard.writeText(viewLink()).then(() => showToast('共有リンクをコピーしました'), () => prompt('このリンクをコピーしてください', viewLink()));
+}
+function resetView() {
+  if (!confirm('リセットして、URLを入力する画面に戻しますか？すでに送ったリンクは、そのまま見られます。')) return;
+  delete state.settings.viewId;
+  saveData();
+  renderViewShare();
 }
 
 // ===== BACKUP =====
