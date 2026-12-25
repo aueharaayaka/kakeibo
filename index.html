@@ -146,6 +146,7 @@
   .tag-nisa    { background: #d8f5e8; color: #1a6a42; }
   .tag-jo1     { background: #dde8ff; color: #3a50b4; }
   .tag-shunyu  { background: #e2f3d0; color: #3f6212; }
+  .tag-goraku  { background: #ffe0cc; color: #9a3c0a; }
   .tag-sonota  { background: #f9d0de; color: #a82a55; }
 
   /* ===== SETTINGS ===== */
@@ -359,7 +360,8 @@
 const STORAGE_KEY = 'weekly_kakeibo_state';
 const SYNC_KEY = 'weekly_kakeibo_sync'; // 同期URLと、最後に同期した時点のデータ
 const OLD_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxF-Kdy-XhhE6fm2_zjrf1AfRr5u0i3dfFkGvGsPQLM5LL9DHdNTN0DzNScKXz9BtP3ew/exec'; // 旧アプリの同期先。送るとデータを壊すので、同期URLとして貼られたら断る
-const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'tag-chokin', 'NISA':'tag-nisa', 'JO1':'tag-jo1', 'その他':'tag-sonota' };
+const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'tag-chokin', 'NISA':'tag-nisa', 'JO1':'tag-jo1', 'その他':'tag-sonota', '娯楽':'tag-goraku' };
+const FUN = '娯楽'; // 予定支出だけで選べる。支払いとして取り分けず、その週の残りから引く
 
 // ===== STATE =====
 function emptyState() {
@@ -586,7 +588,10 @@ function computeMonth(key, now) {
   const added = sum(incomes); // 「収入」で登録した分は、欄に入れた今月の収入に足す
   const income = monthData(key).income + added;
   const expenses = entriesIn(period, 'expenses');
-  const scheduled = scheduledFor(key);
+  const all = scheduledFor(key);
+  const isFun = e => e.type === 'planned' && e.category === FUN;
+  const scheduled = all.filter(e => !isFun(e));
+  const fun = all.filter(isFun);
   const living = income - sum(scheduled);
   const today = iso(now);
 
@@ -606,6 +611,8 @@ function computeMonth(key, now) {
     w.expenses = inWeek(expenses, w);
     w.incomes = inWeek(incomes, w);
     w.scheduledTotal = sum(w.scheduled);
+    w.fun = inWeek(fun, w);
+    w.funTotal = sum(w.fun);
     w.spent = sum(w.expenses);
     w.share = shares[i];
     w.carry = 0;
@@ -617,21 +624,21 @@ function computeMonth(key, now) {
   const rest = weeks.filter(w => !w.past);
   const carried = state.settings.carry && rest.length > 0 && rest.length < weeks.length;
   if (carried) {
-    const diff = weeks.filter(w => w.past).reduce((s, w) => s + w.share - w.spent, 0);
+    const diff = weeks.filter(w => w.past).reduce((s, w) => s + w.share - w.spent - w.funTotal, 0);
     splitByWeight(diff, rest).forEach((c, i) => { rest[i].carry = c; });
   }
   weeks.forEach(w => {
     w.budget = w.scheduledTotal + w.share + w.carry;
-    w.left = w.share + w.carry - w.spent;
+    w.left = w.share + w.carry - w.spent - w.funTotal;
     w.carriedOut = carried && w.past;
   });
 
   const spent = sum(expenses);
-  const paidTotal = sum(scheduled.filter(e => e.paid)); // 支払い済みにチェックしたデフォルト支出と予定支出
+  const paidTotal = sum(all.filter(e => e.paid)); // 支払い済みにチェックしたデフォルト支出と予定支出(娯楽も)
   return {
     income, added, weeks, spent, living,
     scheduledTotal: sum(scheduled),
-    left: living - spent,
+    left: living - spent - sum(fun),
     paidTotal,
     // いまの口座残高と合う額。まだ入っていない先の日付の収入は足さない
     onHand: income - sum(incomes.filter(e => e.date > today)) - spent - paidTotal
@@ -702,12 +709,12 @@ function isWeekOpen(w) {
 }
 
 function renderWeek(w, open, toggle) {
-  const scale = Math.max(w.budget, w.scheduledTotal + w.spent, 1);
+  const scale = Math.max(w.budget, w.scheduledTotal + w.spent + w.funTotal, 1);
   const seg = (v, color) => v > 0 ? `<i style="width:${v / scale * 100}%;background:${color}"></i>` : '';
   const leftSeg = w.left > 0 ? `<i style="flex:1;background:var(--pink-border)"></i>` : '';
   const leftLabel = w.left < 0 ? 'オーバー' : (w.past ? '余り' : '残り');
   const range = w.from === w.to ? md(w.from) : `${md(w.from)}〜${md(w.to)}`;
-  const rows = [...w.scheduled, ...w.expenses.map(e => ({ ...e, type: 'expense' })), ...w.incomes.map(e => ({ ...e, type: 'income' }))].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const rows = [...w.scheduled, ...w.fun, ...w.expenses.map(e => ({ ...e, type: 'expense' })), ...w.incomes.map(e => ({ ...e, type: 'income' }))].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const carryRow = w.carry ? `<div><dt>前の週からの繰り越し</dt><dd class="num">${w.carry > 0 ? '+' : ''}${yen(w.carry)}</dd></div>` : '';
   return `
   <section class="card week ${w.now ? 'now' : ''} ${open ? 'open' : ''}">
@@ -716,7 +723,7 @@ function renderWeek(w, open, toggle) {
         <span class="week-name">${w.no}週目<span class="week-range">${range}</span>${w.now ? '<span class="badge">今週</span>' : ''}</span>
         <span class="week-left num ${w.left < 0 ? 'minus' : ''}">${leftLabel} <b>${Math.abs(w.left).toLocaleString('ja-JP')}</b>円</span>
       </span>
-      <span class="bar" aria-hidden="true">${seg(w.scheduledTotal, 'var(--bar-fixed)')}${seg(w.spent, 'var(--bar-spent)')}${leftSeg}</span>
+      <span class="bar" aria-hidden="true">${seg(w.scheduledTotal, 'var(--bar-fixed)')}${seg(w.spent + w.funTotal, 'var(--bar-spent)')}${leftSeg}</span>
       <span class="week-sub">
         <span class="num">この週の予算 ${yen(w.budget)}${w.carriedOut && w.left ? '・次の週へ繰り越し済み' : ''}</span>
         <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
@@ -727,6 +734,7 @@ function renderWeek(w, open, toggle) {
         <div><dt>支払い・予定支出</dt><dd class="num">${yen(w.scheduledTotal)}</dd></div>
         <div><dt>生活費の割り当て${w.lowered ? '<span class="hint">(支払いがないので低め)</span>' : ''}</dt><dd class="num">${yen(w.share)}</dd></div>
         ${carryRow}
+        ${w.funTotal ? `<div><dt>娯楽の予定</dt><dd class="num">-${yen(w.funTotal)}</dd></div>` : ''}
         <div><dt>使ったお金</dt><dd class="num">${w.spent ? '-' : ''}${yen(w.spent)}</dd></div>
       </dl>
       ${rows.map(renderRow).join('') || '<div class="empty">この週の登録はありません</div>'}
@@ -805,6 +813,7 @@ function togglePaid(id, bucket) {
 function switchTab(tab) {
   entryTab = tab;
   Object.keys(FIELDS).forEach(t => document.getElementById('tab-' + t).setAttribute('aria-selected', t === tab));
+  fillCategories('entry-category', tab === 'planned', document.getElementById('entry-category').value);
   document.getElementById('entry-submit').textContent = { expense: '支出を登録', planned: '予定を登録', income: '収入を登録' }[tab];
   document.getElementById('entry-form').classList.toggle('income', tab === 'income');
   document.getElementById('entry-item').placeholder = tab === 'income' ? '品目(例: 臨時収入)' : '品目(なくてもOK)';
@@ -880,7 +889,7 @@ function openEdit(type, id, bucket) {
   else if (type === 'default') fillDates('edit-day', dateOf(bucket, 1), monthEnd(bucket), e.date);
   else fillDates('edit-day', p.from, p.to, e.date);
   document.getElementById('edit-form').classList.toggle('income', type === 'income');
-  document.getElementById('edit-category').value = type === 'income' ? '' : e.category;
+  fillCategories('edit-category', type === 'planned', type === 'income' ? '' : e.category);
   document.getElementById('edit-item').value = e.item || '';
   document.getElementById('edit-amount').value = e.amount.toLocaleString('ja-JP');
   document.getElementById('edit').showModal();
@@ -1273,6 +1282,12 @@ document.addEventListener('touchend', e => {
 document.addEventListener('touchcancel', () => { swipeFrom = null; });
 
 // ===== UI PARTS =====
+function fillCategories(id, withFun, selected = '') {
+  const el = document.getElementById(id);
+  el.innerHTML = '<option value="">用途</option>' + Object.keys(CATEGORIES).filter(c => withFun || c !== FUN).map(c => `<option>${c}</option>`).join('');
+  el.value = selected;
+  if (el.selectedIndex < 0) el.value = ''; // 娯楽を選んだまま別のタブに移ったとき
+}
 function fillDays(id, max, selected) {
   let html = selected ? '' : '<option value="">日付</option>';
   for (let i = 1; i <= max; i++) html += `<option value="${i}">${i}日</option>`;
@@ -1300,9 +1315,7 @@ document.addEventListener('compositionstart', e => { e.target._ime = true; });
 document.addEventListener('compositionend', e => { e.target._ime = false; if (e.target.oninput) e.target.oninput(e); });
 
 // ===== INIT =====
-document.querySelectorAll('.cat-select').forEach(el => {
-  el.innerHTML = '<option value="">用途</option>' + Object.keys(CATEGORIES).map(c => `<option>${c}</option>`).join('');
-});
+fillCategories('default-category', false);
 loadData();
 fillDays('default-day', 31, 0);
 switchTab('expense');
