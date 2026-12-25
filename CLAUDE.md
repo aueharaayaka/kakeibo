@@ -29,7 +29,7 @@
 - `settings.defaults[]`: `{id, day, category, item, amount, since, until?}`。編集・削除は今月から反映し、過去分は `until` 付きの複製として残す(`changeTemplate()`)
 - `data['YYYY-MM']`: `{income, cert?, expenses[], planned[], incomes[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
 - aykakeibo からの取り込み: 旧アプリのクラウド(GETのみ。**POSTすると旧アプリのデータを壊す**)、同じブラウザの `kakeibo_state`(読み取り専用)、バックアップJSONの `settings.defaults` だけを使う。ブラウザ内のデータは古いことがあるのでクラウドを優先。用途と品目が同じ登録済みの支出は更新扱い。日付なしは取り込み時に選ばせる。「〜使用」カテゴリとマイナス額は対象外
-- 月の支出の取り込み(`oldMonthItems()`): 旧 `data` の `expenses` / `plannedExpenses` から表示中の月の分を選ばせる。id は `old_`+元のid(2台で取り込んでも同期で重複しない)。旧アプリの「収入」は旧 `income` に加算済みなので最初は選ばない
+- id が `old_` で始まる支出は、2026年12月に aykakeibo から取り込んだもの(取り込み機能は削除済み)。値引きなどマイナス額を含む
 - 日付は月内の日(数値)。31日のデフォルトは短い月では末日に丸める
 
 ## 自動同期
