@@ -412,9 +412,9 @@ function addBusinessDays(s, n) {
 }
 
 // ===== PERIOD(◯月分の始まりと終わり)=====
-// 認定日を入れた月は、認定日の2営業日後から次の月分が始まる前日まで。
+// 認定日を入れた月は、認定日の1営業日後から次の月分が始まる前日まで。
 // 次の認定日が未入力なら、4週間後を次の認定日とみなす。どちらも無ければ暦の1日〜末日
-const PAY_AFTER = 2;
+const PAY_AFTER = 1;
 const CERT_CYCLE = 28;
 function certOf(key) { return (state.data[key] && state.data[key].cert) || ''; }
 function periodStart(key) {
@@ -567,12 +567,12 @@ function renderPeriod() {
   document.getElementById('cert').value = cert;
   let note = '';
   if (cert) {
-    note = `2営業日後の <b>${mdw(p.from)}</b> から始まります。`;
+    note = `${PAY_AFTER}営業日後の <b>${mdw(p.from)}</b> から始まります。`;
     if (!certOf(nextKey(key))) note += `終わりは、次の認定日を4週間後の${mdw(addDays(cert, CERT_CYCLE))}とみなした目安です。`;
   } else if (certOf(prevKey(key))) {
     const guess = addDays(certOf(prevKey(key)), CERT_CYCLE);
     note = `まだ未入力なので、前回の4週間後の${mdw(guess)}を認定日とみなしています。<br><button class="link-btn" onclick="setCert('${guess}')">${md(guess)}を認定日にする</button>`;
-  } else note = '入れると、2営業日後をこの月の始まりにします。';
+  } else note = '入れると、1営業日後をこの月の始まりにします。';
   document.getElementById('cert-note').innerHTML = note;
 }
 
