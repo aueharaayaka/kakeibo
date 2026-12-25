@@ -43,6 +43,8 @@
   button, input, select { font-family: inherit; color: var(--text-body); }
   button { cursor: pointer; background: none; border: none; }
   :focus-visible { outline: 2px solid var(--pink-main); outline-offset: 1px; }
+  #edit-title { outline: none; }
+  @media (hover: none) and (pointer: coarse) { :focus-visible { outline: none; } } /* 指で使う端末では選んだときの線を出さない。キーボードで使うPCには残す */
   html { overflow-x: hidden; }
   .screen { display: none; }
   .screen.active { display: block; }
@@ -164,7 +166,7 @@
   .nav-btn.active { color: var(--text-dark); font-weight: 700; }
   dialog { border: none; width: 100%; max-width: 430px; margin: auto auto 0; border-radius: 20px 20px 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom, 0px) + 24px); color: var(--text-body); }
   dialog::backdrop { background: rgba(0,0,0,.4); }
-  dialog h3 { outline: none; font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
+  dialog h3 { font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
   dialog .form { margin: 12px 0; }
   .actions { display: flex; gap: 8px; }
   .actions .primary { flex: 1; }
