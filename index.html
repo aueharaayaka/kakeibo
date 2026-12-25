@@ -124,6 +124,10 @@
   .check i { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--pink-border); color: transparent; font-size: 13px; font-style: normal; display: flex; align-items: center; justify-content: center; }
   .check[aria-checked="true"] i { background: var(--bar-fixed); border-color: var(--bar-fixed); color: var(--white); }
   .check-space { width: 32px; flex-shrink: 0; }
+  .row-edit { color: var(--text-sub); flex-shrink: 0; }
+  .sync-status { font-size: 12px; color: var(--text-sub); text-align: center; min-height: 18px; }
+  .url-input { width: 100%; height: 44px; font-size: 16px; padding: 0 10px; margin: 10px 0; border: 1.5px solid var(--pink-border); border-radius: var(--radius); }
+  .hint a { color: var(--text-dark); font-weight: 700; }
   .empty { padding: 14px 0; text-align: center; font-size: 13px; color: var(--text-sub); }
   .tag { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 20px; white-space: nowrap; flex-shrink: 0; }
   .tag-shokuhi { background: #fde8b0; color: #7d4e00; }
@@ -216,6 +220,7 @@
     </div>
   </div>
   <div id="weeks"></div>
+  <p class="sync-status" role="status"></p>
 </main>
 
 <!-- SETTINGS -->
@@ -263,8 +268,26 @@
   </section>
 
   <section class="card">
+    <h2 class="label">自動同期</h2>
+    <div id="sync-off">
+      <p class="hint" style="margin-top:4px;">同じURLを入れた端末どうしで、データを自動でそろえます。初めてのときは<a href="https://github.com/aueharaayaka/kakeibo/blob/main/sync/README.md" target="_blank" rel="noopener">準備の手順</a>を見てURLを作ってください。</p>
+      <input class="url-input" id="sync-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" aria-label="同期URL" autocomplete="off">
+      <div class="actions"><button class="primary" id="sync-connect" onclick="connectSync()">接続</button></div>
+    </div>
+    <div id="sync-on">
+      <p class="hint" style="margin:4px 0 6px;">入力すると自動で送り、開いている間は1分ごとにほかの端末の変更を受け取ります。URLは家計簿の合言葉なので、人に見せないでください。</p>
+      <p class="sync-status" style="margin-bottom:8px;"></p>
+      <div class="actions">
+        <button class="secondary" onclick="syncNow(true)">今すぐ同期</button>
+        <button class="secondary" onclick="copySyncUrl()">URLをコピー</button>
+      </div>
+      <button class="link-btn" onclick="disconnectSync()">この端末の同期をやめる</button>
+    </div>
+  </section>
+
+  <section class="card">
     <h2 class="label">バックアップ</h2>
-    <p class="hint" style="margin:4px 0 10px;">データはこの端末のブラウザにだけ保存されます。機種変更の前などに保存してください。</p>
+    <p class="hint" style="margin:4px 0 10px;">データをファイルに書き出します。機種変更の前などに保存してください。</p>
     <div class="actions">
       <button class="secondary" onclick="exportData()">ファイルに保存</button>
       <button class="secondary" onclick="document.getElementById('import-file').click()">復元する</button>
@@ -290,8 +313,20 @@
   </form>
   <div class="actions">
     <button class="secondary" type="button" id="edit-delete" onclick="deleteEdit()">削除</button>
+    <button class="secondary" type="button" onclick="duplicateEdit()">複製</button>
     <button class="primary" type="submit" form="edit-form">保存</button>
   </div>
+</dialog>
+
+<!-- FIRST SYNC SHEET -->
+<dialog id="first-sync" aria-labelledby="first-sync-title">
+  <h3 id="first-sync-title">クラウドにデータがあります</h3>
+  <p class="hint" style="margin-bottom:12px;">この端末にもデータが入っています。どうしますか？「両方を合わせる」と、同じ支出を両方で登録していた場合は2つ並びます。</p>
+  <form method="dialog" style="display:grid;gap:8px;">
+    <button class="primary" value="cloud">クラウドのデータに置き換える</button>
+    <button class="secondary" value="merge">両方を合わせる</button>
+    <button class="link-btn" value="">やめる</button>
+  </form>
 </dialog>
 
 <!-- OLD APP IMPORT SHEET -->
@@ -313,6 +348,7 @@
 // ===== CONSTANTS =====
 // 旧アプリ(aykakeibo)と同じドメインで公開しても混ざらないよう、別のキーを使う
 const STORAGE_KEY = 'weekly_kakeibo_state';
+const SYNC_KEY = 'weekly_kakeibo_sync'; // 同期URLと、最後に同期した時点のデータ
 const OLD_STORAGE_KEY = 'kakeibo_state'; // 旧アプリのデータ。読むだけで、書き込まない
 const OLD_CLOUD_URL = 'https://script.google.com/macros/s/AKfycbxF-Kdy-XhhE6fm2_zjrf1AfRr5u0i3dfFkGvGsPQLM5LL9DHdNTN0DzNScKXz9BtP3ew/exec'; // 旧アプリの同期先。GETで読むだけで、POSTしない
 const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'tag-chokin', 'NISA':'tag-nisa', 'JO1':'tag-jo1', 'その他':'tag-sonota' };
@@ -327,6 +363,7 @@ function emptyState() {
   };
 }
 let state = emptyState();
+let sync = { url: '', base: null };
 let view = { year: 0, month: 0 };  // 表示中の月
 let entryTab = 'expense';
 let editTarget = null;             // { type:'expense'|'planned'|'default'|'template', id }
@@ -341,9 +378,18 @@ function normalizeState(s) {
   return { schema: 1, settings, data: s.data };
 }
 function loadData() {
-  try { state = normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY))) || emptyState(); } catch (e) { state = emptyState(); }
+  let loaded = null;
+  try { loaded = normalizeState(JSON.parse(localStorage.getItem(STORAGE_KEY))); } catch (e) { /* 壊れていたら空から始める */ }
+  state = loaded || emptyState();
+  try { sync = { url: '', base: null, ...JSON.parse(localStorage.getItem(SYNC_KEY)) }; } catch (e) { sync = { url: '', base: null }; }
+  // 端末のデータだけ消えたときに「全部削除した」とみなしてクラウドまで消さない
+  if (!loaded) sync.base = null;
 }
 function saveData() {
+  writeState();
+  scheduleSync();
+}
+function writeState() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch (e) { showToast('保存できませんでした。空き容量を確認してください'); }
 }
@@ -661,6 +707,7 @@ function renderWeek(w) {
   </section>`;
 }
 
+const EDIT_ICON = '<svg class="row-edit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="編集"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 function renderRow(e) {
   const name = esc(e.item || e.category);
   const check = e.type === 'expense' ? '<span class="check-space"></span>'
@@ -670,7 +717,7 @@ function renderRow(e) {
       <span class="row-date num">${md(e.date)}</span>
       <span class="tag ${CATEGORIES[e.category] || 'tag-sonota'}">${esc(e.category)}</span>
       <span class="row-item">${name}</span>
-      <span class="row-amount num">${yen(e.amount)}</span>
+      <span class="row-amount num">${yen(e.amount)}</span>${EDIT_ICON}
     </button></div>`;
 }
 
@@ -681,7 +728,7 @@ function renderDefaults() {
         <span class="row-date num">${e.day}日</span>
         <span class="tag ${CATEGORIES[e.category] || 'tag-sonota'}">${esc(e.category)}</span>
         <span class="row-item">${esc(e.item || e.category)}</span>
-        <span class="row-amount num">${yen(e.amount)}</span></button></div>`).join('')
+        <span class="row-amount num">${yen(e.amount)}</span>${EDIT_ICON}</button></div>`).join('')
       + `<div class="row"><span class="row-main label">毎月の合計</span><b class="num">${yen(sum(list))}</b></div>`
     : '<div class="empty">まだ登録がありません</div>';
 }
@@ -774,6 +821,7 @@ function addDefault(ev) {
 function changeTemplate(id, values) {
   const list = state.settings.defaults;
   const i = list.findIndex(e => e.id === id);
+  if (i < 0) return;
   const cur = todayKey();
   if (list[i].since < cur) {
     const old = { ...list[i], id: newId(), until: prevKey(cur) };
@@ -958,6 +1006,7 @@ function saveEdit(ev) {
       const f = type === 'expense' ? 'expenses' : 'planned';
       const target = monthData(to.bucket);
       const old = from[f].find(x => x.id === id);
+      if (!old) { finishEdit('ほかの端末で削除されていました'); return; }
       if (to.bucket === bucket) Object.assign(old, to.entry);
       else { // 日付が別の暦月になったら、保存先ごと移す
         from[f] = from[f].filter(x => x.id !== id);
@@ -967,6 +1016,24 @@ function saveEdit(ev) {
     }
   }
   finishEdit('保存しました');
+}
+// 画面に入っている内容で新しく登録し、続けて直せるように複製したほうを開く。元の登録は変えない
+function duplicateEdit() {
+  const e = readForm('edit');
+  if (!e) return;
+  const id = newId();
+  if (editTarget.type === 'template') {
+    state.settings.defaults.push({ id, ...e, day: Number(e.day), since: todayKey() });
+    finishEdit('複製しました');
+    openEdit('template', id);
+    return;
+  }
+  // デフォルト支出をホームで複製したときは、その月だけの予定支出にする
+  const type = editTarget.type === 'expense' ? 'expense' : 'planned';
+  const { bucket, entry } = toBucket(e);
+  monthData(bucket)[type === 'expense' ? 'expenses' : 'planned'].push({ id, ...entry });
+  finishEdit(editTarget.type === 'default' ? '予定支出として複製しました' : '複製しました');
+  openEdit(type, id, bucket);
 }
 function deleteEdit() {
   const { type, id, bucket } = editTarget;
@@ -1031,7 +1098,7 @@ function importData(ev) {
     try { next = normalizeState(JSON.parse(reader.result)); } catch (e) { /* 下でまとめて知らせる */ }
     input.value = '';
     if (!next) { showToast('このアプリのバックアップではありません'); return; }
-    if (!confirm('いまのデータをすべて置き換えて復元しますか？')) return;
+    if (!confirm(`いまのデータをすべて置き換えて復元しますか？${sync.url ? '同期中のほかの端末も置き換わります。' : ''}`)) return;
     state = next;
     saveData();
     renderAll();
@@ -1039,6 +1106,177 @@ function importData(ev) {
   };
   reader.readAsText(file);
 }
+
+// ===== SYNC =====
+// 最後に同期した時点(base)と比べて、この端末とクラウドのどちらで変わったかを項目ごとに判断して合わせる
+function canonical(v) {
+  return JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x)
+    ? Object.fromEntries(Object.keys(x).sort().map(n => [n, x[n]])) : x);
+}
+function same(a, b) { return canonical(a) === canonical(b); }
+function isObj(v) { return !!v && typeof v === 'object' && !Array.isArray(v); }
+// 画面を開いただけでできる空の月や 0 円の収入を取り除く(入力された値と競合させないため)
+function pruned(s) {
+  const c = JSON.parse(JSON.stringify(s));
+  Object.keys(c.data).forEach(k => {
+    const d = c.data[k];
+    Object.keys(d).forEach(f => { if (!d[f] || (typeof d[f] === 'object' && !Object.keys(d[f]).length)) delete d[f]; });
+    if (!Object.keys(d).length) delete c.data[k];
+  });
+  return c;
+}
+function merge3(base, mine, theirs) {
+  if (same(mine, theirs) || same(theirs, base)) return mine;
+  if (same(mine, base)) return theirs;
+  // 片方で削除、片方で編集なら、編集したほうを残す
+  if (mine === undefined) return theirs;
+  if (theirs === undefined) return mine;
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const byId = list => new Map((Array.isArray(list) ? list : []).map(e => [e.id, e]));
+    const [b, m, t] = [byId(base), byId(mine), byId(theirs)];
+    return [...new Set([...t.keys(), ...m.keys()])].map(id => merge3(b.get(id), m.get(id), t.get(id))).filter(e => e !== undefined);
+  }
+  if (isObj(mine) && isObj(theirs)) {
+    const b = isObj(base) ? base : {};
+    const out = {};
+    new Set([...Object.keys(theirs), ...Object.keys(mine)]).forEach(k => {
+      const v = merge3(b[k], mine[k], theirs[k]);
+      if (v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+  return mine;
+}
+
+async function callSync(url, body) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 30000);
+  try {
+    // text/plain なら事前確認なしで送れる(Apps Script は事前確認に答えられない)
+    const res = await fetch(body ? url : `${url}?t=${Date.now()}`, { signal: ctl.signal, ...(body ? { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ app: 'weekly-kakeibo', ...body }) } : {}) });
+    const data = JSON.parse(await res.text());
+    if (data.app !== 'weekly-kakeibo' || (!data.ok && !data.conflict)) throw new Error('unexpected response');
+    if (data.state) {
+      data.state = normalizeState(data.state);
+      if (!data.state) throw new Error('unexpected data');
+    }
+    return data;
+  } finally { clearTimeout(timer); }
+}
+
+let syncing = false;
+let syncTimer = null;
+function writeSync() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { /* 次の同期でやり直す */ } }
+function scheduleSync(ms = 1500) {
+  if (!sync.url) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncNow, ms);
+}
+// 編集中に中身を差し替えない
+function isEditing() { return !!document.querySelector('dialog[open]') || document.activeElement === document.getElementById('income'); }
+function setSyncStatus(text) { document.querySelectorAll('.sync-status').forEach(el => { el.textContent = text; }); }
+
+async function syncNow(byHand) {
+  if (!sync.url) return;
+  if (syncing) { scheduleSync(); return; }
+  syncing = true;
+  const url = sync.url;
+  if (byHand === true) setSyncStatus('同期しています…');
+  try {
+    let cloud = await callSync(url);
+    for (let i = 0; ; i++) {
+      if (sync.url !== url) return;
+      const mine = pruned(state);
+      const theirs = cloud.state && pruned(cloud.state);
+      const merged = theirs ? merge3(sync.base || pruned(emptyState()), mine, theirs) : mine;
+      if (!theirs || !same(merged, theirs)) {
+        const res = await callSync(url, { rev: cloud.rev, state: merged });
+        if (res.conflict) { // ほかの端末が先に保存したので、最新と合わせ直す
+          if (i >= 4) throw new Error('conflict');
+          cloud = res;
+          continue;
+        }
+      }
+      if (sync.url !== url) return;
+      const current = pruned(state);
+      if (!same(current, merged)) {
+        if (isEditing()) { scheduleSync(5000); return; }
+        applySynced(merge3(mine, current, merged)); // 通信中の入力も残す
+      }
+      sync.base = merged;
+      writeSync();
+      if (!same(pruned(state), merged)) scheduleSync();
+      break;
+    }
+    setSyncStatus(`同期済み ${new Date().toLocaleTimeString('ja-JP', { hour: 'numeric', minute: '2-digit' })}`);
+  } catch (e) {
+    if (sync.url === url) setSyncStatus('同期できていません。通信が戻ると自動でやり直します');
+  } finally { syncing = false; }
+}
+function applySynced(next) {
+  const before = canonical(periodOf(viewKey()));
+  state = normalizeState(JSON.parse(JSON.stringify(next))); // sync.base と実体を共有しない
+  writeState();
+  if (canonical(periodOf(viewKey())) !== before) fillEntryDays();
+  renderAll();
+}
+
+async function connectSync() {
+  const url = document.getElementById('sync-url').value.trim();
+  if (!/^https:\/\/script\.google\.com\/(a\/)?macros\/[\w./-]+\/exec$/.test(url)) { showToast('「/exec」で終わるURLを貼り付けてください'); return; }
+  if (url === OLD_CLOUD_URL) { showToast('これはaykakeiboのURLです。新しく作ったURLを使ってください'); return; }
+  const btn = document.getElementById('sync-connect');
+  btn.disabled = true;
+  btn.textContent = '接続中…';
+  try {
+    const cloud = await callSync(url);
+    let choice = 'merge';
+    if (cloud.state && !same(pruned(state), pruned(emptyState())) && !same(pruned(state), pruned(cloud.state))) choice = await askFirstSync();
+    if (!choice) return;
+    if (choice === 'cloud') applySynced(cloud.state);
+    sync = { url, base: choice === 'cloud' ? pruned(cloud.state) : null };
+    writeSync();
+    renderSync();
+    await syncNow(true);
+  } catch (e) {
+    showToast('接続できませんでした。URLとデプロイの設定を確認してください');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '接続';
+  }
+}
+function askFirstSync() {
+  const dlg = document.getElementById('first-sync');
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise(done => dlg.addEventListener('close', () => done(dlg.returnValue), { once: true }));
+}
+function disconnectSync() {
+  if (!confirm('この端末の同期をやめますか？データはこの端末にもクラウドにも残ります。')) return;
+  sync = { url: '', base: null };
+  writeSync();
+  renderSync();
+}
+function copySyncUrl() {
+  navigator.clipboard.writeText(sync.url).then(() => showToast('コピーしました。ほかの端末の設定に貼り付けてください'), () => prompt('このURLをコピーしてください', sync.url));
+}
+function renderSync() {
+  document.getElementById('sync-off').hidden = !!sync.url;
+  document.getElementById('sync-on').hidden = !sync.url;
+  if (!sync.url) setSyncStatus('');
+}
+// 同じブラウザの別タブで変わった内容を読み直す
+function reloadFromStorage() {
+  if (isEditing()) return;
+  loadData();
+  renderSync();
+  fillEntryDays();
+  renderAll();
+}
+window.addEventListener('storage', e => { if (e.key === STORAGE_KEY || e.key === SYNC_KEY) reloadFromStorage(); });
+window.addEventListener('online', () => syncNow());
+document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+setInterval(() => { if (!document.hidden) syncNow(); }, 60000);
 
 // ===== UI PARTS =====
 function fillDays(id, max, selected) {
@@ -1075,6 +1313,8 @@ loadData();
 fillDays('default-day', 31, 0);
 switchTab('expense');
 goToToday();
+renderSync();
+syncNow(true);
 // 日付が変わったら今週の表示に切り替える(開いたままでも、画面に戻ったときでも)
 let lastSeen = iso(new Date());
 function checkDate() {
