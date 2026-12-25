@@ -578,15 +578,20 @@ function renderPeriod() {
 
 function renderBudget() {
   const b = computeMonth(viewKey(), new Date());
+  // 今週を含む月分では今週の残り、ほかの月分では月の合計を大きく出す
+  const week = b.weeks.find(w => w.now);
+  const left = week ? week.left : b.left;
   let warn = '';
   if (!b.income) warn = '収入を入力すると、週ごとに使える金額が出ます。';
   else if (b.living < 0) warn = `支払いと予定支出が、収入を${yen(-b.living)}超えています。`;
   document.getElementById('summary').innerHTML = `
     <div class="hero">
-      <div class="label">今月あと使えるお金</div>
-      <div class="hero-value num ${b.left < 0 ? 'minus' : ''}">${b.left.toLocaleString('ja-JP')}<small>円</small></div>
+      <div class="label">${week ? '今週あと使えるお金' : `${view.month}月分の残り合計`}</div>
+      <div class="hero-value num ${left < 0 ? 'minus' : ''}">${left.toLocaleString('ja-JP')}<small>円</small></div>
+      ${week ? `<div class="hint num">${week.no}週目 ${mdw(week.from)}〜${mdw(week.to)}</div>` : ''}
     </div>
     <dl class="breakdown">
+      ${week ? `<div><dt>${view.month}月分の残り合計</dt><dd class="num ${b.left < 0 ? 'minus' : ''}">${yen(b.left)}</dd></div>` : ''}
       <div><dt>支払い・予定支出</dt><dd class="num">${yen(b.scheduledTotal)}</dd></div>
       <div><dt>使ったお金</dt><dd class="num">${yen(b.spent)}</dd></div>
       <div><dt>いま手元にある額<span class="hint">(未払い分を含む)</span></dt><dd class="num">${yen(b.onHand)}</dd></div>
@@ -1048,12 +1053,16 @@ loadData();
 fillDays('default-day', 31, 0);
 switchTab('expense');
 goToToday();
-// 開いたまま日付が変わったとき、今週の表示を更新する
-let lastSeen = new Date().toDateString();
-document.addEventListener('visibilitychange', () => {
-  const now = new Date().toDateString();
-  if (!document.hidden && now !== lastSeen) { lastSeen = now; goToToday(); }
-});
+// 日付が変わったら今週の表示に切り替える(開いたままでも、画面に戻ったときでも)
+let lastSeen = iso(new Date());
+function checkDate() {
+  const now = iso(new Date());
+  if (document.hidden || now === lastSeen || document.querySelector('dialog[open]')) return;
+  lastSeen = now;
+  goToToday();
+}
+document.addEventListener('visibilitychange', checkDate);
+setInterval(checkDate, 30000);
 </script>
 </body>
 </html>
