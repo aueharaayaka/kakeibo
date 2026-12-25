@@ -406,15 +406,22 @@ function isBusinessDay(s) {
   const day = s.slice(5);
   return dow !== 0 && dow !== 6 && day < '12-29' && day > '01-03' && !holidaysOf(Number(s.slice(0, 4))).has(s);
 }
-function addBusinessDays(s, n) {
-  while (n > 0) { s = addDays(s, 1); if (isBusinessDay(s)) n--; }
-  return s;
+// 認定日から入金日を求める。平日2日後(金曜なら土日月を待って火曜)で、その日が休みなら次の営業日。
+// あいだの月曜が祝日でも火曜のまま(例: 1/8(金)→1/12(火)、2/5(金)→2/9(火))
+function payDay(cert) {
+  let d = cert;
+  for (let n = 0; n < 2;) {
+    d = addDays(d, 1);
+    const dow = toDate(d).getDay();
+    if (dow !== 0 && dow !== 6) n++;
+  }
+  while (!isBusinessDay(d)) d = addDays(d, 1);
+  return d;
 }
 
 // ===== PERIOD(◯月分の始まりと終わり)=====
-// 認定日の1営業日後(入金日)から、次の入金日の前日まで。
+// 入金日(payDay)から、次の入金日の前日まで。
 // 認定日が未入力でも、それより前に入力した月があれば第1金曜を認定日とみなす。なければ暦の1日〜末日
-const PAY_AFTER = 1;
 function certOf(key) { return (state.data[key] && state.data[key].cert) || ''; }
 // 認定日の目安: 第1金曜。休日なら翌週の金曜
 function guessCert(key) {
@@ -425,7 +432,7 @@ function guessCert(key) {
 }
 function periodStart(key) {
   const known = certOf(key) || (Object.keys(state.data).some(k => k < key && certOf(k)) ? guessCert(key) : '');
-  return known ? addBusinessDays(known, PAY_AFTER) : dateOf(key, 1);
+  return known ? payDay(known) : dateOf(key, 1);
 }
 function periodOf(key) {
   return { from: periodStart(key), to: addDays(periodStart(nextKey(key)), -1) };
@@ -570,7 +577,7 @@ function renderPeriod() {
   if (cert || p.from !== dateOf(key, 1)) {
     note = `${cert ? '' : `未入力なので、${mdw(guess)}を認定日とみなしています。`}入金日の <b>${mdw(p.from)}</b> から、次の入金日の前日 <b>${mdw(p.to)}</b> までです。`;
     if (!certOf(next)) note += `次の認定日は${mdw(guessCert(next))}とみなしています。`;
-  } else note = '入れると、1営業日後の入金日をこの月の始まりにします。';
+  } else note = '入れると、入金日(金曜が認定日なら翌週の火曜)をこの月の始まりにします。';
   if (!cert) note += `<br><button class="link-btn" onclick="setCert('${guess}')">${md(guess)}を認定日にする</button>`;
   document.getElementById('cert-note').innerHTML = note;
 }
