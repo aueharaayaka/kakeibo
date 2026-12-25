@@ -627,11 +627,14 @@ function computeMonth(key, now) {
   });
 
   const spent = sum(expenses);
+  const paidTotal = sum(scheduled.filter(e => e.paid)); // 支払い済みにチェックしたデフォルト支出と予定支出
   return {
     income, added, weeks, spent, living,
     scheduledTotal: sum(scheduled),
     left: living - spent,
-    onHand: income - sum(incomes.filter(e => e.date > today)) - spent - sum(scheduled.filter(e => e.paid))
+    paidTotal,
+    // いまの口座残高と合う額。まだ入っていない先の日付の収入は足さない
+    onHand: income - sum(incomes.filter(e => e.date > today)) - spent - paidTotal
   };
 }
 
@@ -679,8 +682,8 @@ function renderBudget() {
   document.getElementById('summary').innerHTML = warn ? `<p class="warn">${warn}</p>` : '';
   renderHomeWeek(b.weeks.find(w => w.now));
   document.getElementById('totals').innerHTML = `
-    <div><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.scheduledTotal + b.spent)}</dd></div>
-    <div><dt>残金</dt><dd class="num ${b.left < 0 ? 'minus' : ''}">${yen(b.left)}</dd></div>`;
+    <div><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.spent + b.paidTotal)}</dd></div>
+    <div><dt>残金</dt><dd class="num ${b.onHand < 0 ? 'minus' : ''}">${yen(b.onHand)}</dd></div>`;
   document.getElementById('weeks').innerHTML = b.weeks.map(w => renderWeek(w, isWeekOpen(w), 'toggleWeek')).join('');
 }
 
