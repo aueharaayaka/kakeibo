@@ -15,6 +15,7 @@
 - 期間は暦月をまたぐ。`income` と `cert` は「◯月分」のキーに、支出・予定・overrides・paid は**日付の暦月**のキーに入れる(期間が変わってもデータの移動は不要)。画面で集めるときは `entriesIn()` / `scheduledFor()` を使う
 
 ## 振り分けの計算(`computeMonth()`)
+- 収入 = 欄に入れた `income` + 期間内の `incomes[]`(ホームの「収入」タブで登録)
 - 生活費 = 収入 − その月の支払い(デフォルト + 予定支出)の合計
 - 週の予算 = その週の支払い + 生活費を**週の重みの比**で分けた額 + 繰り越し
 - 週の重み(`weekWeight()`)= 日数。支払い・予定支出がない週だけ `settings.quietRate`(%、初期値70)を掛け、下げた分はほかの週に回る。全部の週に支払いがある/ない月は日数の比と同じ
@@ -26,8 +27,9 @@
 ## データ
 - localStorage キーは `weekly_kakeibo_state`。旧アプリの `kakeibo_state` とは**同じドメインで共有される**ので、混ぜない・上書きしない
 - `settings.defaults[]`: `{id, day, category, item, amount, since, until?}`。編集・削除は今月から反映し、過去分は `until` 付きの複製として残す(`changeTemplate()`)
-- `data['YYYY-MM']`: `{income, cert?, expenses[], planned[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
+- `data['YYYY-MM']`: `{income, cert?, expenses[], planned[], incomes[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
 - aykakeibo からの取り込み: 旧アプリのクラウド(GETのみ。**POSTすると旧アプリのデータを壊す**)、同じブラウザの `kakeibo_state`(読み取り専用)、バックアップJSONの `settings.defaults` だけを使う。ブラウザ内のデータは古いことがあるのでクラウドを優先。用途と品目が同じ登録済みの支出は更新扱い。日付なしは取り込み時に選ばせる。「〜使用」カテゴリとマイナス額は対象外
+- 月の支出の取り込み(`oldMonthItems()`): 旧 `data` の `expenses` / `plannedExpenses` から表示中の月の分を選ばせる。id は `old_`+元のid(2台で取り込んでも同期で重複しない)。旧アプリの「収入」は旧 `income` に加算済みなので最初は選ばない
 - 日付は月内の日(数値)。31日のデフォルトは短い月では末日に丸める
 
 ## 自動同期
