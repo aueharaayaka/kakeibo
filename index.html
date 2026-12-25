@@ -258,6 +258,8 @@
     </form>
     <div id="default-list" style="margin-top:12px;"></div>
     <div class="actions" style="margin-top:12px;"><button class="secondary" onclick="openOldImport()">aykakeiboから取り込む</button></div>
+    <div class="actions" style="margin-top:8px;"><button class="secondary" id="old-month-btn" onclick="openOldImport('month')"></button></div>
+    <p class="hint" style="margin-top:6px;">aykakeiboでその月だけ外した支払いや、変えた金額・日付を反映します。毎月の内容は変わりません。ほかの月は、ホームで月を変えてから押してください。</p>
   </section>
 
   <section class="card">
@@ -650,6 +652,7 @@ function renderAll() {
   document.getElementById('income').value = d.income ? d.income.toLocaleString('ja-JP') : '';
   renderBudget();
   renderDefaults();
+  document.getElementById('old-month-btn').textContent = `aykakeiboの${view.month}月だけの変更を反映`;
   document.getElementById('week-mode').value = state.settings.weekMode;
   document.getElementById('quiet-rate').value = String(state.settings.quietRate);
   document.getElementById('carry').checked = state.settings.carry;
@@ -873,19 +876,21 @@ function changeTemplate(id, values) {
 }
 
 // ===== IMPORT FROM AYKAKEIBO =====
-let oldSources = []; // 取り込み元 [{label, updatedAt, items, skipped}]
+let oldSources = []; // 取り込み元 [{label, updatedAt, items, skipped, raw}]
 let oldItems = [];   // 表示中の候補 [{day, category, item, amount, mine, same}]
+let oldMode = 'defaults'; // 'defaults': 毎月のデフォルト支出 / 'month': 表示中の月だけの変更
 let oldLoad = 0;     // 読み込みの通し番号。閉じたり別の元を選んだあとに届いた結果を捨てる
 
 // 旧アプリのデータ(そのまま or 同期用の封筒 {schema:2, payload, updatedAt})から
 // デフォルト支出を取り出す。旧アプリのデータでなければ null
 function parseOldDefaults(text, label) {
-  let list = null, updatedAt = 0;
+  let list = null, updatedAt = 0, source = null;
   try {
     const raw = JSON.parse(text);
     const old = raw.schema === 2 && raw.payload ? raw.payload : raw;
     if (old.schema === 1) return null; // このアプリのバックアップ
     list = old.settings.defaults;
+    source = old;
     updatedAt = raw.updatedAt || (old.meta && old.meta.updatedAt) || 0;
   } catch (e) { return null; }
   if (!Array.isArray(list) || list.some(e => !e || !('defId' in e || 'category' in e) || 'id' in e)) return null;
@@ -898,7 +903,89 @@ function parseOldDefaults(text, label) {
       amount: Math.round(Number(e.amount)) || 0
     }))
     .filter(e => Object.hasOwn(CATEGORIES, e.category) && e.amount > 0);
-  return { label, updatedAt, items, skipped: list.length - items.length };
+  return { label, updatedAt, items, skipped: list.length - items.length, raw: source };
+}
+
+// 旧アプリで表示中の月(暦月)だけ変えた内容と、このアプリの内容との違いを集める
+function oldMonthChanges(old) {
+  const key = viewKey();
+  const month = monthData(key);
+  const src = isObj(old.data) && isObj(old.data[key]) ? old.data[key] : null;
+  if (!src) return { list: [], unknown: [] };
+  const map = f => isObj(src[f]) ? src[f] : {};
+  const clean = e => ({ category: e.category === '外食' ? '食費' : e.category, item: String(e.item || ''), amount: Math.round(Number(e.amount)) || 0 });
+  const usable = e => Object.hasOwn(CATEGORIES, e.category);
+  const label = e => e.item || e.category;
+  const p = periodOf(key);
+  const list = [], unknown = [];
+
+  // デフォルト支出: 毎月の用途と品目で対応づける。同じ名前が複数あれば金額と日付が近いものから
+  const rest = state.settings.defaults.filter(e => e.since <= key && (!e.until || key <= e.until));
+  const planned = entriesIn(p, 'planned');
+  old.settings.defaults.filter(e => (e.since || '2026-03') <= key).forEach(base => {
+    const from = clean(base);
+    if (!usable(from)) return;
+    const change = isObj(map('overrides')[base.defId]) ? map('overrides')[base.defId] : {};
+    const to = clean({ ...base, ...change });
+    const gone = !!change.deleted || !to.amount || !usable(to);
+    const score = m => (m.amount === from.amount ? 2 : 0) + (m.day === base.day ? 1 : 0);
+    const mine = rest.filter(m => m.category === from.category && m.item === from.item).sort((a, b) => score(b) - score(a))[0];
+    if (!mine) { if (!gone) unknown.push(label(to)); return; }
+    rest.splice(rest.indexOf(mine), 1);
+    const own = month.overrides[mine.id] || {};
+    const now = { ...mine, ...own };
+    if (gone) {
+      if (!own.deleted) list.push({ kind: 'remove', id: mine.id, name: label(now), note: `${now.day}日・${yen(now.amount)} → この月だけ外す`, checked: true });
+      return;
+    }
+    const oldDay = 'day' in change ? change.day : base.day;
+    const values = { ...to, day: Number.isInteger(oldDay) && oldDay >= 1 && oldDay <= 31 ? oldDay : now.day };
+    if (!own.deleted && ['day', 'category', 'item', 'amount'].every(f => now[f] === values[f])) return;
+    // 手で直して予定支出に入れてある分は、二重にしない
+    const twin = planned.some(e => e.item === values.item && e.amount === values.amount);
+    list.push({
+      kind: 'change', id: mine.id, values, paid: !!map('checkedDefaults')[base.defId], name: label(values), checked: !own.deleted && !twin,
+      note: `${own.deleted ? 'いまは外してあります' : `${now.day}日・${yen(now.amount)}`} → ${values.day}日・${yen(values.amount)}${label(now) === label(values) ? '' : `<br>名前を「${esc(label(now))}」から変更`}${twin ? '<br>同じ内容の予定支出があります' : ''}`
+    });
+  });
+
+  // 予定支出: 取り込み済みは id、手で入れたものは品目で対応づける。足りないものと、金額が違うものだけ出す
+  const mineAll = Object.keys(state.data).flatMap(k => monthData(k).planned.map(e => ({ ...e, bucket: k, date: dateOf(k, e.day) })));
+  const take = test => { const i = mineAll.findIndex(test); return i < 0 ? null : mineAll.splice(i, 1)[0]; };
+  const olds = (Array.isArray(src.plannedExpenses) ? src.plannedExpenses : []).filter(isObj)
+    .map(e => ({ e, to: clean(e), id: 'old_' + String(e.id).replace(/[^\w-]/g, '') })).filter(x => usable(x.to) && x.to.amount);
+  const near = m => (p.from <= m.date && m.date <= p.to) || m.bucket === key;
+  const found = olds.map(x => take(m => m.id === x.id));
+  olds.forEach((x, i) => { found[i] = found[i] || take(m => near(m) && m.item === x.to.item && m.category === x.to.category && m.amount === x.to.amount); });
+  olds.forEach((x, i) => { found[i] = found[i] || (x.to.item ? take(m => near(m) && m.item === x.to.item) : null); });
+  olds.forEach(({ e, to, id }, i) => {
+    const mine = found[i];
+    if (mine && mine.amount === to.amount) return;
+    if (mine) {
+      list.push({ kind: 'planned', id: mine.id, bucket: mine.bucket, amount: to.amount, name: label(to), checked: true, note: `予定支出・${mdw(mine.date)}・${yen(mine.amount)} → ${yen(to.amount)}` });
+      return;
+    }
+    const done = map('checkedPlanned')[e.id];
+    const date = [done, e.dateKey].find(x => /^\d{4}-\d{2}-\d{2}$/.test(x)) || p.from;
+    const inside = p.from <= date && date <= p.to;
+    list.push({ kind: 'add', id, date, values: to, paid: !!done, name: label(to), checked: inside, note: `予定支出・${mdw(date)}・${yen(to.amount)} → 追加${inside ? '' : `<br>${Number(periodKeyFor(date).slice(5))}月分に入ります`}` });
+  });
+  return { list, unknown };
+}
+function applyMonthChange(c) {
+  const month = monthData(viewKey());
+  if (c.kind === 'remove') month.overrides[c.id] = { deleted: true };
+  else if (c.kind === 'change') {
+    month.overrides[c.id] = c.values;
+    if (c.paid) month.paid[c.id] = true;
+  } else if (c.kind === 'planned') {
+    const e = monthData(c.bucket).planned.find(x => x.id === c.id);
+    if (e) e.amount = c.amount;
+  } else {
+    const d = monthData(c.date.slice(0, 7));
+    d.planned.push({ id: c.id, day: Number(c.date.slice(8)), ...c.values });
+    if (c.paid) d.paid[c.id] = true;
+  }
 }
 
 // 登録済みのものと対応づける。用途と品目が同じなら、金額や日付が違っても同じ支出の更新とみなす
@@ -924,7 +1011,10 @@ async function fetchOldCloud() {
 }
 function setOldHint(text) { document.getElementById('old-hint').textContent = text; }
 
-async function openOldImport() {
+async function openOldImport(mode = 'defaults') {
+  oldMode = mode;
+  document.getElementById('old-title').textContent = mode === 'month' ? `aykakeiboの${view.month}月だけの変更` : 'aykakeiboから取り込む';
+  document.getElementById('old-save').textContent = mode === 'month' ? '反映する' : '取り込む';
   const load = ++oldLoad;
   let text = null;
   try { text = localStorage.getItem(OLD_STORAGE_KEY); } catch (e) { /* 読めなければクラウドかファイルから */ }
@@ -959,17 +1049,28 @@ function readOldFile(ev) {
 }
 function showOldSource(index) {
   const src = oldSources[index];
-  oldItems = src ? matchOldItems(src.items) : [];
+  const month = src && oldMode === 'month' ? oldMonthChanges(src.raw) : null;
+  oldItems = month ? month.list : src ? matchOldItems(src.items) : [];
   const time = t => t ? new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' 更新' : '更新日時なし';
   document.getElementById('old-sources').innerHTML = oldSources.map((x, i) =>
     `<button class="tab" type="button" aria-pressed="${i === index}" aria-selected="${i === index}" onclick="showOldSource(${i})">${x.label}<br><span style="font-size:11px;font-weight:400;">${time(x.updatedAt)}</span></button>`).join('');
-  if (src) {
+  if (month) {
+    const unknown = month.unknown.length ? `このアプリのデフォルトの支出に見つからないもの: ${month.unknown.join('、')}` : '';
+    setOldHint((oldItems.length ? '「いまの内容 → 変更後」です。反映するものを選んでください。' : 'aykakeiboとの違いはありませんでした。') + unknown);
+  } else if (src) {
     const skipped = src.skipped ? `「貯金使用」などの使用分やマイナス額の${src.skipped}件は対象外です。` : '';
     setOldHint(oldItems.length
       ? `取り込むものを選んでください。日付がないものは、支払日を選ぶと取り込めます。${skipped}`
       : `取り込めるデフォルト支出がありませんでした。${skipped}`);
   }
   document.getElementById('old-save').hidden = !oldItems.length;
+  if (month) {
+    document.getElementById('old-list').innerHTML = oldItems.map((e, i) => `<div class="row">
+      <input type="checkbox" id="old-check-${i}" ${e.checked ? 'checked' : ''}>
+      <label for="old-check-${i}"><span class="row-item">${esc(e.name)}</span><span class="hint num">${e.note}</span></label>
+    </div>`).join('');
+    return;
+  }
   document.getElementById('old-list').innerHTML = oldItems.map((e, i) => {
     const note = e.same ? '・登録済み' : e.mine ? `<br>更新(いまは${e.mine.day}日・${yen(e.mine.amount)})` : '';
     return `<div class="row">
@@ -982,6 +1083,16 @@ function showOldSource(index) {
   oldItems.forEach((e, i) => fillDays(`old-day-${i}`, 31, e.day));
 }
 function saveOldImport() {
+  if (oldMode === 'month') {
+    const chosen = oldItems.filter((e, i) => document.getElementById(`old-check-${i}`).checked);
+    if (!chosen.length) { setOldHint('反映するものを1つ以上選んでください。'); return; }
+    chosen.forEach(applyMonthChange);
+    saveData();
+    document.getElementById('old').close();
+    renderAll();
+    showToast(`${chosen.length}件を反映しました`);
+    return;
+  }
   const picked = oldItems
     .map((e, i) => ({ e, check: document.getElementById(`old-check-${i}`), day: document.getElementById(`old-day-${i}`) }))
     .filter(x => x.check.checked);
