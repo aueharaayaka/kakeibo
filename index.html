@@ -78,6 +78,9 @@
   .breakdown { margin-top: 8px; border-top: 1px solid var(--pink-bg); padding-top: 8px; }
   .breakdown div { display: flex; justify-content: space-between; padding: 2px 0; font-size: 13px; }
   .breakdown dd { font-weight: 700; }
+  .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px 14px; }
+  .totals dt { font-size: 12px; font-weight: 700; color: var(--text-dark); }
+  .totals dd { font-size: 18px; font-weight: 700; }
   .warn { margin-top: 6px; padding: 5px 10px; border-radius: var(--radius); background: #fff4c2; color: #6b4a00; font-size: 13px; line-height: 1.6; }
 
   /* ===== ENTRY FORM ===== */
@@ -218,6 +221,7 @@
   </section>
 
   <div id="home-week"></div>
+  <dl class="card totals" id="totals"></dl>
 </main>
 
 <!-- WEEKS(月の見出しは showScreen() がホームと入れ替えで持ってくる) -->
@@ -674,6 +678,9 @@ function renderBudget() {
   else if (b.living < 0) warn = `支払いと予定支出が、収入を${yen(-b.living)}超えています。`;
   document.getElementById('summary').innerHTML = warn ? `<p class="warn">${warn}</p>` : '';
   renderHomeWeek(b.weeks.find(w => w.now));
+  document.getElementById('totals').innerHTML = `
+    <div><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.scheduledTotal + b.spent)}</dd></div>
+    <div><dt>残金</dt><dd class="num ${b.left < 0 ? 'minus' : ''}">${yen(b.left)}</dd></div>`;
   document.getElementById('weeks').innerHTML = b.weeks.map(w => renderWeek(w, isWeekOpen(w), 'toggleWeek')).join('');
 }
 
