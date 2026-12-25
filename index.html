@@ -258,8 +258,10 @@
     </form>
     <div id="default-list" style="margin-top:12px;"></div>
     <div class="actions" style="margin-top:12px;"><button class="secondary" onclick="openOldImport()">aykakeiboから取り込む</button></div>
+    <div id="old-month">
     <div class="actions" style="margin-top:8px;"><button class="secondary" id="old-month-btn" onclick="openOldImport('month')"></button></div>
     <p class="hint" style="margin-top:6px;">aykakeiboでその月だけ外した支払いや、変えた金額・日付を反映します。毎月の内容は変わりません。ほかの月は、ホームで月を変えてから押してください。</p>
+    </div>
   </section>
 
   <section class="card">
@@ -302,6 +304,12 @@
       </div>
       <button class="link-btn" onclick="disconnectSync()">この端末の同期をやめる</button>
     </div>
+  </section>
+
+  <section class="card">
+    <h2 class="label">今日から始め直す</h2>
+    <p class="hint" style="margin:4px 0 10px;">今月分の支出・予定支出・収入を消して、いま手元にある額を今月の収入にします。今日より前の支払いは数えません。</p>
+    <div class="actions"><button class="secondary" onclick="openRestart()">今日から始め直す</button></div>
   </section>
 
   <section class="card">
@@ -355,6 +363,20 @@
 </dialog>
 
 <!-- OLD APP IMPORT SHEET -->
+<!-- RESTART -->
+<dialog id="restart" onclick="if(event.target===this)this.close()" aria-labelledby="restart-title">
+  <h3 id="restart-title">今日から始め直す</h3>
+  <p class="hint" id="restart-hint"></p>
+  <form class="form" id="restart-form" onsubmit="saveRestart(event)">
+    <input id="restart-amount" class="wide" type="text" inputmode="numeric" placeholder="いま手元にある額" aria-label="いま手元にある額" autocomplete="off" oninput="formatAmount(this)">
+  </form>
+  <button class="link-btn" type="button" onclick="exportData()">先にバックアップを保存する</button>
+  <div class="actions">
+    <button class="secondary" type="button" onclick="document.getElementById('restart').close()">やめる</button>
+    <button class="primary" type="submit" form="restart-form">始め直す</button>
+  </div>
+</dialog>
+
 <dialog id="old" onclick="if(event.target===this)this.close()" onclose="oldLoad++" aria-labelledby="old-title">
   <h3 id="old-title">aykakeiboから取り込む</h3>
   <p class="hint" id="old-hint"></p>
@@ -519,6 +541,13 @@ function periodOf(key) {
   return { from: periodStart(key), to: addDays(periodStart(nextKey(key)), -1) };
 }
 // その日が入る「◯月分」
+// 途中から始め直した月は、始め直した日(data[key].start)から数える。
+// 期間の区切りそのものは periodOf のまま(前の月分が延びないようにするため)
+function openPeriod(key) {
+  const p = periodOf(key);
+  const start = monthData(key).start;
+  return start && p.from < start && start <= p.to ? { ...p, from: start } : p;
+}
 function periodKeyFor(date) {
   let key = date.slice(0, 7);
   while (periodOf(key).from > date) key = prevKey(key);
@@ -575,7 +604,7 @@ function splitByWeight(total, weeks) {
 // ===== BUDGET =====
 // ◯月分の支払い(デフォルト+予定支出)。デフォルトは期間にかかる暦月ごとに支払日を求め、期間内のものを使う
 function scheduledFor(key) {
-  const p = periodOf(key);
+  const p = openPeriod(key);
   const defaults = monthsIn(p).flatMap(k => {
     const d = monthData(k);
     return state.settings.defaults
@@ -591,7 +620,7 @@ function scheduledFor(key) {
 // 週の予算 = その週の支払い・予定 + 生活費(収入から全支払いを引いた残りを週の重みで配分)
 // 支払いの多い週は多く、何もない週は少なくなる
 function computeMonth(key, now) {
-  const period = periodOf(key);
+  const period = openPeriod(key);
   const incomes = entriesIn(period, 'incomes');
   const added = sum(incomes); // 「収入」で登録した分は、欄に入れた今月の収入に足す
   const income = monthData(key).income + added;
@@ -600,7 +629,9 @@ function computeMonth(key, now) {
   const living = income - sum(scheduled);
   const today = iso(now);
 
-  const weeks = splitWeeks(period, state.settings.weekMode);
+  const weeks = splitWeeks(periodOf(key), state.settings.weekMode)
+    .filter(w => w.to >= period.from)
+    .map(w => ({ ...w, from: w.from < period.from ? period.from : w.from }));
   const inWeek = (list, w) => list.filter(e => w.from <= e.date && e.date <= w.to);
   weeks.forEach(w => {
     w.scheduled = inWeek(scheduled, w);
@@ -653,6 +684,8 @@ function renderAll() {
   renderBudget();
   renderDefaults();
   document.getElementById('old-month-btn').textContent = `aykakeiboの${view.month}月だけの変更を反映`;
+  // 始め直した月に昔の記録を戻さないよう隠す
+  document.getElementById('old-month').hidden = !!d.start;
   document.getElementById('week-mode').value = state.settings.weekMode;
   document.getElementById('quiet-rate').value = String(state.settings.quietRate);
   document.getElementById('carry').checked = state.settings.carry;
@@ -660,7 +693,8 @@ function renderAll() {
 
 function renderPeriod() {
   const key = viewKey();
-  const p = periodOf(key);
+  const p = openPeriod(key);
+  const restarted = p.from !== periodOf(key).from;
   const cert = certOf(key);
   const byCert = p.from !== dateOf(key, 1) || p.to !== monthEnd(key);
   document.getElementById('month-range').textContent = byCert ? `${mdw(p.from)}〜${mdw(p.to)}` : '';
@@ -670,10 +704,10 @@ function renderPeriod() {
   // 支出の入力欄まで1画面に収めたいので短くする(期間そのものは月の見出しの下に出ている)
   let note = '';
   if (cert) {
-    note = `<b>${mdw(p.from)}</b> の入金から、次の入金の前日までです。`;
+    note = restarted ? `<b>${mdw(p.from)}</b> に始め直しました。次の入金の前日までです。` : `<b>${mdw(p.from)}</b> の入金から、次の入金の前日までです。`;
     if (!certOf(next)) note += `<br>次の認定日は${mdw(guessCert(next))}とみなしています。`;
   } else {
-    note = p.from !== dateOf(key, 1) ? `未入力なので${mdw(guess)}とみなしています。` : '入れると、入金日がこの月の始まりになります。';
+    note = restarted ? `<b>${mdw(p.from)}</b> に始め直しました。` : p.from !== dateOf(key, 1) ? `未入力なので${mdw(guess)}とみなしています。` : '入れると、入金日がこの月の始まりになります。';
     note += ` <button class="link-btn" onclick="setCert('${guess}')">${md(guess)}にする</button>`;
   }
   document.getElementById('cert-note').innerHTML = note;
@@ -1117,7 +1151,7 @@ function saveOldImport() {
 
 // ===== EDIT SHEET =====
 function openEdit(type, id, bucket) {
-  const p = periodOf(viewKey());
+  const p = openPeriod(viewKey());
   const src = { expense: () => entriesIn(p, 'expenses'), planned: () => entriesIn(p, 'planned'), income: () => entriesIn(p, 'incomes'), default: () => scheduledFor(viewKey()), template: () => state.settings.defaults }[type]();
   const e = src.find(x => x.id === id && (type === 'template' || x.bucket === bucket));
   if (!e) return;
@@ -1204,7 +1238,7 @@ function setMonth(y, m) {
   renderAll();
 }
 function fillEntryDays() {
-  const p = periodOf(viewKey());
+  const p = openPeriod(viewKey());
   const today = iso(new Date());
   fillDates('entry-day', p.from, p.to, p.from <= today && today <= p.to ? today : p.from);
 }
@@ -1228,6 +1262,46 @@ function saveSetting(key, value) {
   state.settings[key] = value;
   saveData();
   renderBudget();
+}
+
+// ===== RESTART =====
+// 消す対象: 今日を含む月分の期間の登録と、同じ暦月に残っている取り込み分(old_)
+function restartTargets() {
+  const key = periodKeyFor(iso(new Date()));
+  const p = periodOf(key);
+  const list = [...new Set([...monthsIn(p), key])].flatMap(k => Object.values(FIELDS).flatMap(field =>
+    monthData(k)[field]
+      .filter(e => { const date = dateOf(k, e.day); return (p.from <= date && date <= p.to) || (k === key && String(e.id).startsWith('old_')); })
+      .map(e => ({ bucket: k, field, id: e.id }))));
+  return { key, list };
+}
+function openRestart() {
+  const { key, list } = restartTargets();
+  const n = f => list.filter(x => x.field === f).length;
+  const gone = [['expenses', '支出'], ['planned', '予定支出'], ['incomes', '収入']].filter(([f]) => n(f)).map(([f, name]) => `${name}${n(f)}件`).join('・');
+  document.getElementById('restart-hint').textContent = `${Number(key.slice(5))}月分を${mdw(iso(new Date()))}から始めます。${gone ? `登録してある${gone}を消します。` : ''}今日からのデフォルトの支出は残ります。同期している端末すべてに反映されます。`;
+  document.getElementById('restart-amount').value = '';
+  document.getElementById('restart').showModal();
+}
+function saveRestart(ev) {
+  ev.preventDefault();
+  const amount = parseAmount(document.getElementById('restart-amount').value);
+  if (amount <= 0) { showToast('いま手元にある額を入力してください'); return; }
+  const { key, list } = restartTargets();
+  if (!confirm(`${list.length}件の登録を消して、${yen(amount)}から始め直します。元に戻すにはバックアップが必要です。よろしいですか？`)) return;
+  list.forEach(({ bucket, field, id }) => {
+    const d = monthData(bucket);
+    d[field] = d[field].filter(e => e.id !== id);
+    delete d.paid[id];
+  });
+  const d = monthData(key);
+  d.income = amount;
+  d.start = iso(new Date());
+  saveData();
+  document.getElementById('restart').close();
+  goToToday();
+  showScreen('home');
+  showToast('今日から始め直しました');
 }
 
 // ===== BACKUP =====
@@ -1366,10 +1440,10 @@ async function syncNow(byHand) {
   } finally { syncing = false; }
 }
 function applySynced(next) {
-  const before = canonical(periodOf(viewKey()));
+  const before = canonical(openPeriod(viewKey()));
   state = normalizeState(JSON.parse(JSON.stringify(next))); // sync.base と実体を共有しない
   writeState();
-  if (canonical(periodOf(viewKey())) !== before) fillEntryDays();
+  if (canonical(openPeriod(viewKey())) !== before) fillEntryDays();
   renderAll();
 }
 

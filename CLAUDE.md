@@ -12,6 +12,7 @@
 - `data[key].cert`(失業手当の認定日)から `payDay()` で求めた**入金日**(2営業日後。金曜なら翌週の火曜、月曜が祝日なら水曜)から、次の入金日の前日まで。未入力の月は、それより前に認定日を入れた月があれば `guessCert()`(第1金曜、休日なら翌週の金曜)を認定日とみなす。なければ暦の1日〜末日
 - 営業日は土日・祝日・12/29〜1/3 を除く。祝日は `holidaysOf()` で計算
 - 期間は隙間も重なりもない。順番が崩れる認定日は `setCert()` で拒否する
+- 始め直し(設定の「今日から始め直す」): その月分の登録を消し、手持ち額を `income`、今日を `data[key].start` に入れる。画面と計算は `openPeriod()`(start から)を使い、月の区切りは `periodOf()` のまま
 - 期間は暦月をまたぐ。`income` と `cert` は「◯月分」のキーに、支出・予定・overrides・paid は**日付の暦月**のキーに入れる(期間が変わってもデータの移動は不要)。画面で集めるときは `entriesIn()` / `scheduledFor()` を使う
 
 ## 振り分けの計算(`computeMonth()`)
@@ -27,7 +28,7 @@
 ## データ
 - localStorage キーは `weekly_kakeibo_state`。旧アプリの `kakeibo_state` とは**同じドメインで共有される**ので、混ぜない・上書きしない
 - `settings.defaults[]`: `{id, day, category, item, amount, since, until?}`。編集・削除は今月から反映し、過去分は `until` 付きの複製として残す(`changeTemplate()`)
-- `data['YYYY-MM']`: `{income, cert?, expenses[], planned[], incomes[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
+- `data['YYYY-MM']`: `{income, cert?, start?, expenses[], planned[], incomes[], overrides{}, paid{}}`。`overrides[id]` はその月だけの変更、`{deleted:true}` はその月だけ除外
 - aykakeibo からの取り込み: 旧アプリのクラウド(GETのみ。**POSTすると旧アプリのデータを壊す**)、同じブラウザの `kakeibo_state`(読み取り専用)、バックアップJSONの `settings.defaults` と、月だけの変更の反映では `data[key]` を使う。ブラウザ内のデータは古いことがあるのでクラウドを優先。用途と品目が同じ登録済みの支出は更新扱い。日付なしは取り込み時に選ばせる。「〜使用」カテゴリとマイナス額は対象外
 - id が `old_` で始まる支出は、2026年12月に aykakeibo から取り込んだもの(支出の取り込み機能は削除済み)。値引きなどマイナス額を含む
 - 月だけの変更の反映(`oldMonthChanges()`): 旧 `data[key]` の `overrides` を表示中の月の `overrides` に写し、予定支出は足りないものと金額違いだけ直す。毎月の内容(テンプレート)は変えない
