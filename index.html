@@ -37,7 +37,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
     font-family: 'LINESeedJP', sans-serif; background: var(--pink-bg); color: var(--text-body);
-    max-width: 430px; margin: 0 auto; min-height: 100vh; font-size: 14px;
+    max-width: 430px; margin: 0 auto; font-size: 14px;
     padding: calc(env(safe-area-inset-top, 0px) + var(--top-extra) + 16px) 14px calc(env(safe-area-inset-bottom, 0px) + 60px);
   }
   button, input, select { font-family: inherit; color: var(--text-body); }
@@ -1240,6 +1240,19 @@ document.addEventListener('touchcancel', () => { if (pullFrom) { pullFrom = null
 // ===== MONTH SWIPE =====
 // ホームで左へ払うと次の月、右へ払うと前の月。画面の端はブラウザの「戻る」と重なるので使わない
 const SWIPE_DISTANCE = 60;
+// 中身が下のメニューまでに収まっている画面では、指で動かしてもページを動かさない(iPhoneは収まっていても弾むため)。
+// 引っぱって更新と左右スワイプは、指の動きだけを見ているのでそのまま使える
+function pageFits() {
+  const bottom = document.querySelector('.screen.active').getBoundingClientRect().bottom + window.scrollY;
+  return bottom <= document.querySelector('.bottom-nav').getBoundingClientRect().top;
+}
+function keyboardOpen() { return !!window.visualViewport && window.visualViewport.height * window.visualViewport.scale < window.innerHeight - 100; }
+document.addEventListener('touchmove', e => {
+  if (e.touches.length > 1 || !e.cancelable || keyboardOpen()) return;
+  if (e.target.closest('dialog') || e.target === document.activeElement && e.target.matches('input') || !pageFits()) return;
+  e.preventDefault();
+  if (window.scrollY) window.scrollTo(0, 0); // キーボードを閉じたあとなどのずれを戻す
+}, { passive: false });
 let swipeFrom = null;
 document.addEventListener('touchstart', e => {
   const t = e.touches[0];
