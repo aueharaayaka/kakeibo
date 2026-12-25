@@ -248,7 +248,16 @@
       </select>
     </div>
     <div class="set-row">
-      <label for="carry"><span class="label">過不足を次の週へ繰り越す</span><br><span class="hint">終わった週の余りや使いすぎを、残りの週に日数で分けます。</span></label>
+      <label for="quiet-rate"><span class="label">支払いがない週の生活費</span><br><span class="hint">デフォルト・予定支出がない週を低めにして、その分をほかの週に回します。</span></label>
+      <select id="quiet-rate" onchange="saveSetting('quietRate', Number(this.value))">
+        <option value="100">下げない</option>
+        <option value="85">少し低め(85%)</option>
+        <option value="70">低め(70%)</option>
+        <option value="50">かなり低め(50%)</option>
+      </select>
+    </div>
+    <div class="set-row">
+      <label for="carry"><span class="label">過不足を次の週へ繰り越す</span><br><span class="hint">終わった週の余りや使いすぎを、残りの週に分けます。</span></label>
       <input id="carry" type="checkbox" onchange="saveSetting('carry', this.checked)">
     </div>
   </section>
@@ -312,7 +321,7 @@ const CATEGORIES = { '食費':'tag-shokuhi', '交通費':'tag-kotsu', '貯金':'
 function emptyState() {
   return {
     schema: 1,
-    settings: { weekMode: 'four', carry: true, defaults: [] }, // defaults: [{id, day, category, item, amount, since, until?}]
+    settings: { weekMode: 'four', carry: true, quietRate: 70, defaults: [] }, // defaults: [{id, day, category, item, amount, since, until?}]
     data: {} // 'YYYY-MM' => { income, cert, expenses:[], planned:[], overrides:{}, paid:{} }
     // income と cert(認定日)は「◯月分」のもの。支出・予定・上書き・支払い済みは、日付の暦月に入れる
   };
@@ -473,13 +482,16 @@ function splitWeeks(p, mode) {
   return weeks;
 }
 
-// total を日数の比で分ける。累積で丸めるので合計は必ず total と一致する
-function splitByDays(total, weeks) {
-  const all = weeks.reduce((s, w) => s + countDays(w.from, w.to), 0);
-  let days = 0, done = 0;
+// 週の重み = 日数 × 割合。支払い・予定支出がない週は quietRate(%)に下げ、その分をほかの週に回す
+function weekWeight(w) { return countDays(w.from, w.to) * (w.quiet ? state.settings.quietRate : 100); }
+
+// total を週の重みの比で分ける。累積で丸めるので合計は必ず total と一致する
+function splitByWeight(total, weeks) {
+  const all = weeks.reduce((s, w) => s + weekWeight(w), 0);
+  let weight = 0, done = 0;
   return weeks.map(w => {
-    days += countDays(w.from, w.to);
-    const upTo = Math.round(total * days / all);
+    weight += weekWeight(w);
+    const upTo = Math.round(total * weight / all);
     const share = upTo - done;
     done = upTo;
     return share;
@@ -502,7 +514,7 @@ function scheduledFor(key) {
     .map(e => ({ ...e, paid: !!monthData(e.bucket).paid[e.id] }));
 }
 
-// 週の予算 = その週の支払い・予定 + 生活費(収入から全支払いを引いた残りを日数で配分)
+// 週の予算 = その週の支払い・予定 + 生活費(収入から全支払いを引いた残りを週の重みで配分)
 // 支払いの多い週は多く、何もない週は少なくなる
 function computeMonth(key, now) {
   const income = monthData(key).income;
@@ -514,10 +526,15 @@ function computeMonth(key, now) {
 
   const weeks = splitWeeks(period, state.settings.weekMode);
   const inWeek = (list, w) => list.filter(e => w.from <= e.date && e.date <= w.to);
-  const shares = splitByDays(living, weeks);
+  weeks.forEach(w => {
+    w.scheduled = inWeek(scheduled, w);
+    w.quiet = !w.scheduled.length;
+  });
+  const lowered = state.settings.quietRate < 100 && weeks.some(w => !w.quiet);
+  const shares = splitByWeight(living, weeks);
   weeks.forEach((w, i) => {
     w.no = i + 1;
-    w.scheduled = inWeek(scheduled, w);
+    w.lowered = lowered && w.quiet;
     w.expenses = inWeek(expenses, w);
     w.scheduledTotal = sum(w.scheduled);
     w.spent = sum(w.expenses);
@@ -527,12 +544,12 @@ function computeMonth(key, now) {
     w.now = w.from <= today && today <= w.to;
   });
 
-  // 終わった週の過不足を、今週以降に日数で配分する(月が終わったら繰り越し先がないので配分しない)
+  // 終わった週の過不足を、今週以降に週の重みで配分する(月が終わったら繰り越し先がないので配分しない)
   const rest = weeks.filter(w => !w.past);
   const carried = state.settings.carry && rest.length > 0 && rest.length < weeks.length;
   if (carried) {
     const diff = weeks.filter(w => w.past).reduce((s, w) => s + w.share - w.spent, 0);
-    splitByDays(diff, rest).forEach((c, i) => { rest[i].carry = c; });
+    splitByWeight(diff, rest).forEach((c, i) => { rest[i].carry = c; });
   }
   weeks.forEach(w => {
     w.budget = w.scheduledTotal + w.share + w.carry;
@@ -559,6 +576,7 @@ function renderAll() {
   renderBudget();
   renderDefaults();
   document.getElementById('week-mode').value = state.settings.weekMode;
+  document.getElementById('quiet-rate').value = String(state.settings.quietRate);
   document.getElementById('carry').checked = state.settings.carry;
 }
 
@@ -634,7 +652,7 @@ function renderWeek(w) {
     <div class="week-body">
       <dl class="breakdown">
         <div><dt>支払い・予定支出</dt><dd class="num">${yen(w.scheduledTotal)}</dd></div>
-        <div><dt>生活費の割り当て</dt><dd class="num">${yen(w.share)}</dd></div>
+        <div><dt>生活費の割り当て${w.lowered ? '<span class="hint">(支払いがないので低め)</span>' : ''}</dt><dd class="num">${yen(w.share)}</dd></div>
         ${carryRow}
         <div><dt>使ったお金</dt><dd class="num">${w.spent ? '-' : ''}${yen(w.spent)}</dd></div>
       </dl>
