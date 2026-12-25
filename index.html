@@ -38,7 +38,7 @@
   body {
     font-family: 'LINESeedJP', sans-serif; background: var(--pink-bg); color: var(--text-body);
     max-width: 430px; margin: 0 auto; min-height: 100vh; font-size: 14px;
-    padding: calc(env(safe-area-inset-top, 0px) + var(--top-extra) + 16px) 14px calc(env(safe-area-inset-bottom, 0px) + 84px);
+    padding: calc(env(safe-area-inset-top, 0px) + var(--top-extra) + 16px) 14px calc(env(safe-area-inset-bottom, 0px) + 60px);
   }
   button, input, select { font-family: inherit; color: var(--text-body); }
   button { cursor: pointer; background: none; border: none; }
@@ -53,7 +53,7 @@
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* ===== MONTH HEADER ===== */
-  .month-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .month-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .month-nav { width: 44px; height: 44px; color: var(--pink-main); display: flex; align-items: center; justify-content: center; }
   .month-title { text-align: center; }
   .month-title h1 { font-size: 24px; color: var(--text-dark); }
@@ -68,20 +68,21 @@
     flex: 1; min-width: 0; text-align: right; font-size: 18px; font-weight: 700; padding: 8px 10px;
     border: 1.5px solid var(--pink-border); border-radius: var(--radius); background: var(--pink-light);
   }
-  .income-row + .income-row { margin-top: 10px; }
+  .income-row + .income-row { margin-top: 8px; }
   .income-row .label { flex-shrink: 0; }
   #cert { -webkit-appearance: none; appearance: none; height: 44px; font-size: 16px; }
-  .cert-note { margin-top: 8px; }
+  .cert-note { margin-top: 6px; }
   .cert-note b { color: var(--text-body); }
   .link-btn { font-size: 13px; font-weight: 700; color: var(--text-dark); text-decoration: underline; padding: 4px 0; }
   .month-range { font-size: 13px; }
-  .hero { margin-top: 14px; }
+  .hero { margin-top: 10px; }
+  .hero-label { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
   .hero-value { font-size: 36px; font-weight: 700; color: var(--text-dark); line-height: 1.25; }
   .hero-value small { font-size: 16px; }
-  .breakdown { margin-top: 10px; border-top: 1px solid var(--pink-bg); padding-top: 8px; }
-  .breakdown div { display: flex; justify-content: space-between; padding: 3px 0; font-size: 13px; }
+  .breakdown { margin-top: 8px; border-top: 1px solid var(--pink-bg); padding-top: 8px; }
+  .breakdown div { display: flex; justify-content: space-between; padding: 2px 0; font-size: 13px; }
   .breakdown dd { font-weight: 700; }
-  .warn { margin-top: 10px; padding: 8px 10px; border-radius: var(--radius); background: #fff4c2; color: #6b4a00; font-size: 13px; line-height: 1.6; }
+  .warn { margin-top: 6px; padding: 5px 10px; border-radius: var(--radius); background: #fff4c2; color: #6b4a00; font-size: 13px; line-height: 1.6; }
 
   /* ===== ENTRY FORM ===== */
   .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
@@ -180,7 +181,7 @@
 
 <!-- HOME -->
 <main id="screen-home" class="screen active">
-  <div class="month-header">
+  <div class="month-header" id="month-header">
     <button class="month-nav" onclick="changeMonth(-1)" aria-label="前の月"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
     <div class="month-title">
       <h1 id="month-title"></h1>
@@ -221,6 +222,10 @@
     </form>
   </section>
 
+</main>
+
+<!-- WEEKS(月の見出しは showScreen() がホームと入れ替えで持ってくる) -->
+<main id="screen-weeks" class="screen">
   <div class="section-head">
     <h2>週ごとの残り</h2>
     <div class="legend">
@@ -313,6 +318,7 @@
 
 <nav class="bottom-nav">
   <button class="nav-btn active" id="nav-home" onclick="showScreen('home')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>ホーム</button>
+  <button class="nav-btn" id="nav-weeks" onclick="showScreen('weeks')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M7 14h10M7 17.5h6"/></svg>週ごと</button>
   <button class="nav-btn" id="nav-settings" onclick="showScreen('settings')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>設定</button>
 </nav>
 
@@ -674,9 +680,8 @@ function renderBudget() {
   else if (b.living < 0) warn = `支払いと予定支出が、収入を${yen(-b.living)}超えています。`;
   document.getElementById('summary').innerHTML = `
     <div class="hero">
-      <div class="label">${week ? '今週あと使えるお金' : `${view.month}月分の残り合計`}</div>
+      <div class="hero-label"><span class="label">${week ? '今週あと使えるお金' : `${view.month}月分の残り合計`}</span>${week ? `<span class="hint num">${week.no}週目 ${md(week.from)}〜${md(week.to)}</span>` : ''}</div>
       <div class="hero-value num ${left < 0 ? 'minus' : ''}">${left.toLocaleString('ja-JP')}<small>円</small></div>
-      ${week ? `<div class="hint num">${week.no}週目 ${mdw(week.from)}〜${mdw(week.to)}</div>` : ''}
     </div>
     <dl class="breakdown">
       ${week ? `<div><dt>${view.month}月分の残り合計</dt><dd class="num ${b.left < 0 ? 'minus' : ''}">${yen(b.left)}</dd></div>` : ''}
@@ -956,15 +961,18 @@ function fillEntryDays() {
 function changeMonth(delta) {
   const d = new Date(view.year, view.month - 1 + delta, 1);
   setMonth(d.getFullYear(), d.getMonth() + 1);
-  const home = document.getElementById('screen-home');
-  home.classList.remove('from-right', 'from-left');
-  void home.offsetWidth; // 続けて動かしてもアニメーションをやり直す
-  home.classList.add(delta > 0 ? 'from-right' : 'from-left');
+  const screen = document.querySelector('.screen.active');
+  screen.classList.remove('from-right', 'from-left');
+  void screen.offsetWidth; // 続けて動かしてもアニメーションをやり直す
+  screen.classList.add(delta > 0 ? 'from-right' : 'from-left');
 }
 function goToToday() { const [y, m] = periodKeyFor(iso(new Date())).split('-').map(Number); setMonth(y, m); }
 function showScreen(name) {
-  ['home', 'settings'].forEach(n => {
-    document.getElementById('screen-' + n).classList.toggle('active', n === name);
+  if (name !== 'settings') document.getElementById('screen-' + name).prepend(document.getElementById('month-header'));
+  ['home', 'weeks', 'settings'].forEach(n => {
+    const screen = document.getElementById('screen-' + n);
+    screen.classList.remove('from-right', 'from-left'); // 残すとタブを開くたびに動く
+    screen.classList.toggle('active', n === name);
     document.getElementById('nav-' + n).classList.toggle('active', n === name);
   });
   window.scrollTo(0, 0);
@@ -1236,7 +1244,7 @@ let swipeFrom = null;
 document.addEventListener('touchstart', e => {
   const t = e.touches[0];
   const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
-  swipeFrom = e.touches.length === 1 && !edge && !updating && e.target.closest('#screen-home') ? { x: t.clientX, y: t.clientY } : null;
+  swipeFrom = e.touches.length === 1 && !edge && !updating && !document.getElementById('screen-settings').classList.contains('active') && !e.target.closest('dialog, .bottom-nav') ? { x: t.clientX, y: t.clientY } : null;
 }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!swipeFrom) return;
