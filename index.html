@@ -164,7 +164,7 @@
   .nav-btn.active { color: var(--text-dark); font-weight: 700; }
   dialog { border: none; width: 100%; max-width: 430px; margin: auto auto 0; border-radius: 20px 20px 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom, 0px) + 24px); color: var(--text-body); }
   dialog::backdrop { background: rgba(0,0,0,.4); }
-  dialog h3 { font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
+  dialog h3 { outline: none; font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
   dialog .form { margin: 12px 0; }
   .actions { display: flex; gap: 8px; }
   .actions .primary { flex: 1; }
@@ -318,7 +318,8 @@
 
 <!-- EDIT SHEET -->
 <dialog id="edit" onclick="if(event.target===this)this.close()" aria-labelledby="edit-title">
-  <h3 id="edit-title"></h3>
+  <!-- 開いたときに日付が自動で選ばれると、iPhoneでは日付の一覧まで開くので、見出しに移す -->
+  <h3 id="edit-title" tabindex="-1" autofocus></h3>
   <p class="hint" id="edit-hint"></p>
   <form class="form" id="edit-form" onsubmit="saveEdit(event)">
     <select id="edit-day" aria-label="日付"></select>

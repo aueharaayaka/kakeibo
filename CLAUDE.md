@@ -54,6 +54,7 @@
 
 ## 決まりごと
 - iPhoneのホーム画面アプリでは `env(safe-area-inset-top)` が 0 のことがある。上の余白は `.standalone` の `--top-extra` で足す
+- `dialog` を開くと最初の入力欄が自動で選ばれ、iPhoneでは `select` の一覧が勝手に開く。入力欄のある `dialog` は見出しに `tabindex="-1" autofocus` を付ける
 - UI文言は日本語。ユーザーが入力した文字列を innerHTML に入れるときは `esc()` を通す
 - カテゴリ名はデータのキーとして保存されるので変更しない
 - `.claude/` はコミットしない(旧リポジトリで GitHub Pages のデプロイが失敗した)
