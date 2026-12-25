@@ -295,12 +295,6 @@
   </section>
 
   <section class="card">
-    <h2 class="label">今日から始め直す</h2>
-    <p class="hint" style="margin:4px 0 10px;">今月分の支出・予定支出・収入を消して、いま手元にある額を今月の収入にします。今日より前の支払いは数えません。</p>
-    <div class="actions"><button class="secondary" onclick="openRestart()">今日から始め直す</button></div>
-  </section>
-
-  <section class="card">
     <h2 class="label">バックアップ</h2>
     <p class="hint" style="margin:4px 0 10px;">データをファイルに書き出します。機種変更の前などに保存してください。</p>
     <div class="actions">
@@ -348,20 +342,6 @@
     <button class="secondary" value="merge">両方を合わせる</button>
     <button class="link-btn" value="">やめる</button>
   </form>
-</dialog>
-
-<!-- RESTART -->
-<dialog id="restart" onclick="if(event.target===this)this.close()" aria-labelledby="restart-title">
-  <h3 id="restart-title">今日から始め直す</h3>
-  <p class="hint" id="restart-hint"></p>
-  <form class="form" id="restart-form" onsubmit="saveRestart(event)">
-    <input id="restart-amount" class="wide" type="text" inputmode="numeric" placeholder="いま手元にある額" aria-label="いま手元にある額" autocomplete="off" oninput="formatAmount(this)">
-  </form>
-  <button class="link-btn" type="button" onclick="exportData()">先にバックアップを保存する</button>
-  <div class="actions">
-    <button class="secondary" type="button" onclick="document.getElementById('restart').close()">やめる</button>
-    <button class="primary" type="submit" form="restart-form">始め直す</button>
-  </div>
 </dialog>
 
 <div class="pull" id="pull"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/></svg><span id="pull-text"></span></div>
@@ -993,46 +973,6 @@ function saveSetting(key, value) {
   state.settings[key] = value;
   saveData();
   renderBudget();
-}
-
-// ===== RESTART =====
-// 消す対象: 今日を含む月分の期間の登録と、同じ暦月に残っている取り込み分(old_)
-function restartTargets() {
-  const key = periodKeyFor(iso(new Date()));
-  const p = periodOf(key);
-  const list = [...new Set([...monthsIn(p), key])].flatMap(k => Object.values(FIELDS).flatMap(field =>
-    monthData(k)[field]
-      .filter(e => { const date = dateOf(k, e.day); return (p.from <= date && date <= p.to) || (k === key && String(e.id).startsWith('old_')); })
-      .map(e => ({ bucket: k, field, id: e.id }))));
-  return { key, list };
-}
-function openRestart() {
-  const { key, list } = restartTargets();
-  const n = f => list.filter(x => x.field === f).length;
-  const gone = [['expenses', '支出'], ['planned', '予定支出'], ['incomes', '収入']].filter(([f]) => n(f)).map(([f, name]) => `${name}${n(f)}件`).join('・');
-  document.getElementById('restart-hint').textContent = `${Number(key.slice(5))}月分を${mdw(iso(new Date()))}から始めます。${gone ? `登録してある${gone}を消します。` : ''}今日からのデフォルトの支出は残ります。同期している端末すべてに反映されます。`;
-  document.getElementById('restart-amount').value = '';
-  document.getElementById('restart').showModal();
-}
-function saveRestart(ev) {
-  ev.preventDefault();
-  const amount = parseAmount(document.getElementById('restart-amount').value);
-  if (amount <= 0) { showToast('いま手元にある額を入力してください'); return; }
-  const { key, list } = restartTargets();
-  if (!confirm(`${list.length}件の登録を消して、${yen(amount)}から始め直します。元に戻すにはバックアップが必要です。よろしいですか？`)) return;
-  list.forEach(({ bucket, field, id }) => {
-    const d = monthData(bucket);
-    d[field] = d[field].filter(e => e.id !== id);
-    delete d.paid[id];
-  });
-  const d = monthData(key);
-  d.income = amount;
-  d.start = iso(new Date());
-  saveData();
-  document.getElementById('restart').close();
-  goToToday();
-  showScreen('home');
-  showToast('今日から始め直しました');
 }
 
 // ===== BACKUP =====
