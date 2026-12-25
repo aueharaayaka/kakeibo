@@ -44,8 +44,13 @@
 - 比較の前に `pruned()` で空の月や0円を除く。端末のデータが読めないときは `base` を捨てる(全削除とみなしてクラウドを消さないため)
 - データを変えたら `saveData()`(同期も予約)。同期結果の反映だけ `writeState()` を使う
 
+## 家計簿ビューの共有
+- 閲覧専用アプリは別リポジトリ `aykyosan`。共有リンクは設定の「家計簿ビューの共有」からだけコピーできる(ビュー側にはボタンを置かない)
+- `settings.viewId` = 閲覧専用の窓口のID。同期で全端末に届く。**同期URLのIDを入れない**(`saveViewUrl()` で断る)。リポジトリにも書かない
+- `computeMonth()` など計算を変えたら、aykyosan の `gateway/Code.gs` も写し直す
+
 ## アプリの更新
-- 画面の一番上で下に引っぱるか、設定のボタンで `updateApp()`。`cache: 'reload'` で古いHTMLを入れ替えてから `?v=` 付きで開き直す。localStorage は消さない。圏外では開き直さない
+- 開いたとき・画面に戻ったときに `updateApp(true)`、設定のボタンで `updateApp()`。公開中の `Last-Modified` が `document.lastModified` より新しければ `?v=` 付きで開き直す。localStorage は消さない。圏外と入力の途中(`hasDraft()`)では開き直さない(引っぱって更新は利用者の希望で廃止)
 - 「いまの版」は `document.lastModified`。版番号の手動更新は不要
 
 ## 月の移動
