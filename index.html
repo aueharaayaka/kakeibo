@@ -33,7 +33,7 @@
     --top-extra: 0px;
   }
   /* iPhoneのホーム画面アプリは、時計の下まで上端のぼかしがかかる。safe-area が 0 で届くことがあるので固定の幅を足す */
-  .standalone { --top-extra: 30px; }
+  .standalone { --top-extra: 14px; }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
     font-family: 'LINESeedJP', sans-serif; background: var(--pink-bg); color: var(--text-body);
@@ -73,7 +73,7 @@
   #cert { -webkit-appearance: none; appearance: none; height: 44px; font-size: 16px; }
   .cert-note { margin-top: 8px; }
   .cert-note b { color: var(--text-body); }
-  .link-btn { font-size: 13px; font-weight: 700; color: var(--text-dark); text-decoration: underline; padding: 8px 0; }
+  .link-btn { font-size: 13px; font-weight: 700; color: var(--text-dark); text-decoration: underline; padding: 4px 0; }
   .month-range { font-size: 13px; }
   .hero { margin-top: 14px; }
   .hero-value { font-size: 36px; font-weight: 700; color: var(--text-dark); line-height: 1.25; }
@@ -655,12 +655,15 @@ function renderPeriod() {
   document.getElementById('cert').value = cert;
   const guess = guessCert(key);
   const next = nextKey(key);
+  // 支出の入力欄まで1画面に収めたいので短くする(期間そのものは月の見出しの下に出ている)
   let note = '';
-  if (cert || p.from !== dateOf(key, 1)) {
-    note = `${cert ? '' : `未入力なので、${mdw(guess)}を認定日とみなしています。`}入金日の <b>${mdw(p.from)}</b> から、次の入金日の前日 <b>${mdw(p.to)}</b> までです。`;
-    if (!certOf(next)) note += `次の認定日は${mdw(guessCert(next))}とみなしています。`;
-  } else note = '入れると、入金日(金曜が認定日なら翌週の火曜、月曜が祝日なら水曜)をこの月の始まりにします。';
-  if (!cert) note += `<br><button class="link-btn" onclick="setCert('${guess}')">${md(guess)}を認定日にする</button>`;
+  if (cert) {
+    note = `<b>${mdw(p.from)}</b> の入金から、次の入金の前日までです。`;
+    if (!certOf(next)) note += `<br>次の認定日は${mdw(guessCert(next))}とみなしています。`;
+  } else {
+    note = p.from !== dateOf(key, 1) ? `未入力なので${mdw(guess)}とみなしています。` : '入れると、入金日がこの月の始まりになります。';
+    note += ` <button class="link-btn" onclick="setCert('${guess}')">${md(guess)}にする</button>`;
+  }
   document.getElementById('cert-note').innerHTML = note;
 }
 
