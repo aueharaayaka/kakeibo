@@ -412,24 +412,23 @@ function addBusinessDays(s, n) {
 }
 
 // ===== PERIOD(◯月分の始まりと終わり)=====
-// 認定日を入れた月は、認定日の1営業日後から次の月分が始まる前日まで。
-// 次の認定日が未入力なら、4週間後を次の認定日とみなす。どちらも無ければ暦の1日〜末日
+// 認定日の1営業日後(入金日)から、次の入金日の前日まで。
+// 認定日が未入力でも、それより前に入力した月があれば第1金曜を認定日とみなす。なければ暦の1日〜末日
 const PAY_AFTER = 1;
-const CERT_CYCLE = 28;
 function certOf(key) { return (state.data[key] && state.data[key].cert) || ''; }
-function periodStart(key) {
-  if (certOf(key)) return addBusinessDays(certOf(key), PAY_AFTER);
-  if (!Object.keys(state.data).some(k => k < key && certOf(k))) return dateOf(key, 1);
-  return addDays(naturalEnd(prevKey(key)), 1);
+// 認定日の目安: 第1金曜。休日なら翌週の金曜
+function guessCert(key) {
+  let d = dateOf(key, 1);
+  while (toDate(d).getDay() !== 5) d = addDays(d, 1);
+  while (!isBusinessDay(d)) d = addDays(d, 7);
+  return d;
 }
-function naturalEnd(key) {
-  if (certOf(key)) return addDays(addBusinessDays(addDays(certOf(key), CERT_CYCLE), PAY_AFTER), -1);
-  const start = periodStart(key);
-  return start <= addDays(monthEnd(key), -6) ? monthEnd(key) : addDays(start, CERT_CYCLE - 1);
+function periodStart(key) {
+  const known = certOf(key) || (Object.keys(state.data).some(k => k < key && certOf(k)) ? guessCert(key) : '');
+  return known ? addBusinessDays(known, PAY_AFTER) : dateOf(key, 1);
 }
 function periodOf(key) {
-  const next = nextKey(key);
-  return { from: periodStart(key), to: certOf(next) ? addDays(periodStart(next), -1) : naturalEnd(key) };
+  return { from: periodStart(key), to: addDays(periodStart(nextKey(key)), -1) };
 }
 // その日が入る「◯月分」
 function periodKeyFor(date) {
@@ -565,14 +564,14 @@ function renderPeriod() {
   const byCert = p.from !== dateOf(key, 1) || p.to !== monthEnd(key);
   document.getElementById('month-range').textContent = byCert ? `${mdw(p.from)}〜${mdw(p.to)}` : '';
   document.getElementById('cert').value = cert;
+  const guess = guessCert(key);
+  const next = nextKey(key);
   let note = '';
-  if (cert) {
-    note = `${PAY_AFTER}営業日後の <b>${mdw(p.from)}</b> から始まります。`;
-    if (!certOf(nextKey(key))) note += `終わりは、次の認定日を4週間後の${mdw(addDays(cert, CERT_CYCLE))}とみなした目安です。`;
-  } else if (certOf(prevKey(key))) {
-    const guess = addDays(certOf(prevKey(key)), CERT_CYCLE);
-    note = `まだ未入力なので、前回の4週間後の${mdw(guess)}を認定日とみなしています。<br><button class="link-btn" onclick="setCert('${guess}')">${md(guess)}を認定日にする</button>`;
-  } else note = '入れると、1営業日後をこの月の始まりにします。';
+  if (cert || p.from !== dateOf(key, 1)) {
+    note = `${cert ? '' : `未入力なので、${mdw(guess)}を認定日とみなしています。`}入金日の <b>${mdw(p.from)}</b> から、次の入金日の前日 <b>${mdw(p.to)}</b> までです。`;
+    if (!certOf(next)) note += `次の認定日は${mdw(guessCert(next))}とみなしています。`;
+  } else note = '入れると、1営業日後の入金日をこの月の始まりにします。';
+  if (!cert) note += `<br><button class="link-btn" onclick="setCert('${guess}')">${md(guess)}を認定日にする</button>`;
   document.getElementById('cert-note').innerHTML = note;
 }
 
@@ -682,7 +681,7 @@ function setCert(value) {
   const before = d.cert;
   const revert = msg => { if (before) d.cert = before; else delete d.cert; renderPeriod(); showToast(msg); };
   if (value) {
-    // 28日周期で前後にずれるため、前後の月の日付も受け付ける
+    // 月初の認定日は前後の月にずれることがあるので、前後の月の日付も受け付ける
     if (value < dateOf(prevKey(key), 1) || value > monthEnd(nextKey(key))) { revert(`${view.month}月分に近い日付を選んでください`); return; }
     d.cert = value;
   } else delete d.cert;
