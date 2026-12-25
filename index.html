@@ -39,9 +39,13 @@
   button, input, select { font-family: inherit; color: var(--text-body); }
   button { cursor: pointer; background: none; border: none; }
   :focus-visible { outline: 2px solid var(--pink-main); outline-offset: 1px; }
-  html { overscroll-behavior-y: contain; } /* ブラウザ側の引っぱり更新と二重に動かさない */
+  html { overflow-x: hidden; overscroll-behavior-y: contain; } /* ブラウザ側の引っぱり更新と二重に動かさない */
   .screen { display: none; }
   .screen.active { display: block; }
+  @keyframes from-right { from { opacity: 0; transform: translateX(40px); } }
+  @keyframes from-left { from { opacity: 0; transform: translateX(-40px); } }
+  .from-right { animation: from-right .25s ease-out; }
+  .from-left { animation: from-left .25s ease-out; }
   .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
   /* ===== MONTH HEADER ===== */
@@ -169,7 +173,7 @@
   .pull.show { visibility: visible; }
   .pull.busy svg { animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .from-right, .from-left { animation: none; } }
 </style>
 </head>
 <body>
@@ -1075,6 +1079,10 @@ function fillEntryDays() {
 function changeMonth(delta) {
   const d = new Date(view.year, view.month - 1 + delta, 1);
   setMonth(d.getFullYear(), d.getMonth() + 1);
+  const home = document.getElementById('screen-home');
+  home.classList.remove('from-right', 'from-left');
+  void home.offsetWidth; // 続けて動かしてもアニメーションをやり直す
+  home.classList.add(delta > 0 ? 'from-right' : 'from-left');
 }
 function goToToday() { const [y, m] = periodKeyFor(iso(new Date())).split('-').map(Number); setMonth(y, m); }
 function showScreen(name) {
@@ -1343,6 +1351,26 @@ document.addEventListener('touchend', () => {
   if (pulled >= PULL_DISTANCE) updateApp(); else resetPull();
 });
 document.addEventListener('touchcancel', () => { if (pullFrom) { pullFrom = null; resetPull(); } });
+
+// ===== MONTH SWIPE =====
+// ホームで左へ払うと次の月、右へ払うと前の月。画面の端はブラウザの「戻る」と重なるので使わない
+const SWIPE_DISTANCE = 60;
+let swipeFrom = null;
+document.addEventListener('touchstart', e => {
+  const t = e.touches[0];
+  const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
+  swipeFrom = e.touches.length === 1 && !edge && !updating && e.target.closest('#screen-home') ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+document.addEventListener('touchend', e => {
+  if (!swipeFrom) return;
+  const dx = e.changedTouches[0].clientX - swipeFrom.x;
+  const dy = e.changedTouches[0].clientY - swipeFrom.y;
+  swipeFrom = null;
+  if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < Math.abs(dy) * 2) return;
+  document.activeElement.blur();
+  changeMonth(dx < 0 ? 1 : -1);
+});
+document.addEventListener('touchcancel', () => { swipeFrom = null; });
 
 // ===== UI PARTS =====
 function fillDays(id, max, selected) {
