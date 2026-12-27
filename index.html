@@ -119,11 +119,6 @@
   .chev { transition: transform .2s; flex-shrink: 0; }
   .open .chev { transform: rotate(180deg); }
   .week-body { padding: 0 14px 10px; }
-  #home-week .card { margin-bottom: 0; }
-  .week-dots { display: flex; justify-content: center; }
-  .week-dots button { width: 32px; height: 18px; display: flex; align-items: center; justify-content: center; }
-  .week-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--pink-border); }
-  .week-dots [aria-current="true"] i { background: var(--pink-dark); }
   .week-body .breakdown { margin-top: 0; }
 
   /* ===== ROWS ===== */
@@ -677,7 +672,7 @@ function renderBudget() {
     <div><dt>残金</dt><dd class="num ${b.onHand < 0 ? 'minus' : ''}">${yen(b.onHand)}</dd></div>`;
 }
 
-// ホームには1週分のカードを出す。最初は今週で、カードの上を左右に払うか点を押すとほかの週になる。
+// ホームには1週分のカードを出す。最初は今週で、カードの上を左右に払うとほかの週になる。
 // 明細は閉じておき、開いて画面に収まらなければページごとスクロールする
 function renderHomeWeek(weeks) {
   const week = weeks.find(w => w.no === homeWeekNo) || weeks.find(w => w.now) || weeks[0];
@@ -685,8 +680,7 @@ function renderHomeWeek(weeks) {
   box.classList.remove('from-right', 'from-left');
   box.dataset.no = week.no;
   box.dataset.last = weeks.length;
-  box.innerHTML = renderWeek(week, homeWeekOpen) + `<div class="week-dots">${weeks.map(w =>
-    `<button onclick="showWeek(${w.no})" aria-label="${w.no}週目" aria-current="${w === week}"><i></i></button>`).join('')}</div>`;
+  box.innerHTML = renderWeek(week, homeWeekOpen);
 }
 function showWeek(no) {
   const box = document.getElementById('home-week');
