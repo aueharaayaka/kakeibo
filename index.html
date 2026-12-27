@@ -691,6 +691,22 @@ function computeMonth(key, now) {
   };
 }
 
+// 不足額(shortage)を、足りなくなる週に割り当てる。日付の早い支払いから払っていくので、足りなくなるのは後ろの週の未払い分から。
+// 未払い分を超えた不足は、もう使いすぎた分なので今週(終わった月では最後の週)に出す
+// aykyosan の index.html にも同じ計算がある
+function splitShortage(weeks, shortage) {
+  weeks.forEach(w => { w.short = 0; });
+  if (!shortage) return [];
+  const open = weeks.some(w => !w.past) ? weeks.filter(w => !w.past) : weeks;
+  let rest = shortage;
+  [...open].reverse().forEach(w => {
+    w.short = Math.min(rest, Math.max(0, sum(w.scheduled.filter(e => !e.paid))));
+    rest -= w.short;
+  });
+  (open.find(w => w.now) || open[open.length - 1]).short += rest;
+  return weeks.filter(w => w.short);
+}
+
 // ===== RENDER =====
 function renderAll() {
   const d = monthData(viewKey());
@@ -729,9 +745,11 @@ function renderPeriod() {
 
 function renderBudget() {
   const b = computeMonth(viewKey(), new Date());
+  const short = splitShortage(b.weeks, b.income ? b.shortage : 0);
   let warn = '';
   if (!b.income) warn = '収入を入力すると、週ごとに使える金額が出ます。';
-  else if (b.shortage) warn = `収入が${yen(b.shortage)}足りません。自由枠は0円です。`;
+  else if (short.length === 1) warn = `${short[0].no}週目で${yen(b.shortage)}足りません。自由枠は0円です。`;
+  else if (short.length) warn = `不足: ${short.map(w => `${w.no}週目${yen(w.short)}`).join('、')}`;
   document.getElementById('summary').innerHTML = warn ? `<p class="warn">${warn}</p>` : '';
   renderHomeWeek(b.weeks);
   const money = n => `<span class="num ${n < 0 ? 'minus' : ''}">${yen(n)}</span>`;
@@ -787,7 +805,7 @@ function renderWeek(w, open) {
       </span>
       <span class="bar" aria-hidden="true">${seg(w.scheduledTotal, 'var(--bar-fixed)')}${seg(w.spent + w.funTotal, 'var(--bar-spent)')}${leftSeg}</span>
       <span class="week-sub">
-        <span class="num">この週の予算 ${yen(w.budget)}${w.carriedOut && w.left ? '・残りの週へ振り分け済み' : ''}</span>
+        <span class="num">この週の予算 ${yen(w.budget)}${w.short ? `・<b class="minus">${yen(w.short)}不足</b>` : w.carriedOut && w.left ? '・残りの週へ振り分け済み' : ''}</span>
         <svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
       </span>
     </button>
