@@ -83,7 +83,6 @@
   .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px 14px; }
   .totals dt { font-size: 12px; font-weight: 700; color: var(--text-dark); }
   .totals dd { font-size: 18px; font-weight: 700; }
-  #weeks-warn .warn { margin: 0 0 12px; }
   .warn { margin-top: 6px; padding: 5px 10px; border-radius: var(--radius); background: #fff4c2; color: #6b4a00; font-size: 13px; line-height: 1.6; }
 
   /* ===== ENTRY FORM ===== */
@@ -103,11 +102,6 @@
   .primary:active { transform: scale(0.97); }
 
   /* ===== WEEK CARD ===== */
-  .section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 18px 2px 8px; }
-  .section-head h2 { font-size: 16px; color: var(--text-dark); white-space: nowrap; }
-  .legend { display: flex; gap: 10px; font-size: 11px; }
-  .legend span { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
-  .legend i { width: 10px; height: 10px; border-radius: 3px; }
   .week { padding: 0; overflow: hidden; }
   .week.now { box-shadow: 0 0 0 2px var(--pink-main), var(--shadow); }
   .week-top { display: block; width: 100%; text-align: left; padding: 12px 14px; }
@@ -125,6 +119,11 @@
   .chev { transition: transform .2s; flex-shrink: 0; }
   .open .chev { transform: rotate(180deg); }
   .week-body { padding: 0 14px 10px; }
+  #home-week .card { margin-bottom: 0; }
+  .week-dots { display: flex; justify-content: center; }
+  .week-dots button { width: 32px; height: 18px; display: flex; align-items: center; justify-content: center; }
+  .week-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--pink-border); }
+  .week-dots [aria-current="true"] i { background: var(--pink-dark); }
   .week-body .breakdown { margin-top: 0; }
 
   /* ===== ROWS ===== */
@@ -179,7 +178,7 @@
 
 <!-- HOME -->
 <main id="screen-home" class="screen active">
-  <div class="month-header" id="month-header">
+  <div class="month-header">
     <button class="month-nav" onclick="changeMonth(-1)" aria-label="前の月"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
     <div class="month-title">
       <h1 id="month-title"></h1>
@@ -222,21 +221,6 @@
 
   <div id="home-week"></div>
   <dl class="card totals" id="totals"></dl>
-</main>
-
-<!-- WEEKS(月の見出しは showScreen() がホームと入れ替えで持ってくる) -->
-<main id="screen-weeks" class="screen">
-  <div class="section-head">
-    <h2>週ごとの残り</h2>
-    <div class="legend">
-      <span><i style="background:var(--bar-fixed)"></i>支払い・予定</span>
-      <span><i style="background:var(--bar-spent)"></i>使った</span>
-      <span><i style="background:var(--pink-border)"></i>残り</span>
-    </div>
-  </div>
-  <div id="weeks-warn"></div>
-  <div id="weeks"></div>
-  <p class="sync-status" role="status"></p>
 </main>
 
 <!-- SETTINGS -->
@@ -327,7 +311,6 @@
 
 <nav class="bottom-nav">
   <button class="nav-btn active" id="nav-home" onclick="showScreen('home')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 11l9-8 9 8v10h-6v-6H9v6H3z"/></svg>ホーム</button>
-  <button class="nav-btn" id="nav-weeks" onclick="showScreen('weeks')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18M7 14h10M7 17.5h6"/></svg>週ごと</button>
   <button class="nav-btn" id="nav-settings" onclick="showScreen('settings')"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>設定</button>
 </nav>
 
@@ -386,8 +369,8 @@ let view = { year: 0, month: 0 };  // 表示中の月
 const FIELDS = { expense: 'expenses', planned: 'planned', income: 'incomes' }; // 登録の種類 → 保存先
 let entryTab = 'expense';
 let editTarget = null;             // { type:'expense'|'planned'|'default'|'template', id }
-let homeWeekOpen = false;         // ホームの今週のカードの開閉
-let openWeeks = {};                // 週カードの開閉(手動で変えたものだけ)
+let homeWeekOpen = false;         // ホームの週カードの開閉
+let homeWeekNo = 0;               // ホームに出している週。0 なら今週(今週を含まない月分では1週目)
 
 // ===== STORAGE =====
 function normalizeState(s) {
@@ -687,29 +670,39 @@ function renderBudget() {
   let warn = '';
   if (!b.income) warn = '収入を入力すると、週ごとに使える金額が出ます。';
   else if (b.shortage) warn = `収入が${yen(b.shortage)}足りません。自由枠は0円です。`;
-  ['summary', 'weeks-warn'].forEach(id => { document.getElementById(id).innerHTML = warn ? `<p class="warn">${warn}</p>` : ''; });
-  renderHomeWeek(b.weeks.find(w => w.now));
+  document.getElementById('summary').innerHTML = warn ? `<p class="warn">${warn}</p>` : '';
+  renderHomeWeek(b.weeks);
   document.getElementById('totals').innerHTML = `
     <div><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.spent + b.paidTotal)}</dd></div>
     <div><dt>残金</dt><dd class="num ${b.onHand < 0 ? 'minus' : ''}">${yen(b.onHand)}</dd></div>`;
-  document.getElementById('weeks').innerHTML = b.weeks.map(w => renderWeek(w, isWeekOpen(w), 'toggleWeek')).join('');
 }
 
-// ホームには今週のカードだけを出す。明細は閉じておき、開いて画面に収まらなければページごとスクロールする
-function renderHomeWeek(week) {
-  document.getElementById('home-week').innerHTML = week ? renderWeek(week, homeWeekOpen, 'toggleHomeWeek')
-    : `<section class="card hint">今週は${view.month}月分に入っていません。この月の予算は「週ごと」で見られます。</section>`;
+// ホームには1週分のカードを出す。最初は今週で、カードの上を左右に払うか点を押すとほかの週になる。
+// 明細は閉じておき、開いて画面に収まらなければページごとスクロールする
+function renderHomeWeek(weeks) {
+  const week = weeks.find(w => w.no === homeWeekNo) || weeks.find(w => w.now) || weeks[0];
+  const box = document.getElementById('home-week');
+  box.classList.remove('from-right', 'from-left');
+  box.dataset.no = week.no;
+  box.dataset.last = weeks.length;
+  box.innerHTML = renderWeek(week, homeWeekOpen) + `<div class="week-dots">${weeks.map(w =>
+    `<button onclick="showWeek(${w.no})" aria-label="${w.no}週目" aria-current="${w === week}"><i></i></button>`).join('')}</div>`;
 }
-function toggleHomeWeek(no, open) {
-  homeWeekOpen = open;
+function showWeek(no) {
+  const box = document.getElementById('home-week');
+  const from = Number(box.dataset.no);
+  if (no === from || no < 1 || no > Number(box.dataset.last)) return; // 端の週ではそのまま
+  homeWeekNo = no;
+  renderBudget();
+  void box.offsetWidth; // 続けて動かしてもアニメーションをやり直す
+  box.classList.add(no > from ? 'from-right' : 'from-left');
+}
+function toggleHomeWeek() {
+  homeWeekOpen = !homeWeekOpen;
   renderBudget();
 }
-function isWeekOpen(w) {
-  const k = `${viewKey()}/${state.settings.weekMode}/${w.no}`;
-  return k in openWeeks ? openWeeks[k] : w.now;
-}
 
-function renderWeek(w, open, toggle) {
+function renderWeek(w, open) {
   const scale = Math.max(w.budget, w.scheduledTotal + w.spent + w.funTotal, 1);
   const seg = (v, color) => v > 0 ? `<i style="width:${v / scale * 100}%;background:${color}"></i>` : '';
   const leftSeg = w.left > 0 ? `<i style="flex:1;background:var(--pink-border)"></i>` : '';
@@ -719,7 +712,7 @@ function renderWeek(w, open, toggle) {
   const carryRow = w.carry ? `<div><dt>前の週からの繰り越し</dt><dd class="num">${w.carry > 0 ? '+' : ''}${yen(w.carry)}</dd></div>` : '';
   return `
   <section class="card week ${w.now ? 'now' : ''} ${open ? 'open' : ''}">
-    <button class="week-top" onclick="${toggle}(${w.no}, ${!open})" aria-expanded="${open}">
+    <button class="week-top" onclick="toggleHomeWeek()" aria-expanded="${open}">
       <span class="week-line">
         <span class="week-name">${w.no}週目<span class="week-range">${range}</span>${w.now ? '<span class="badge">今週</span>' : ''}</span>
         <span class="week-left num ${w.left < 0 ? 'minus' : ''}">${leftLabel} <b>${Math.abs(w.left).toLocaleString('ja-JP')}</b>円</span>
@@ -800,10 +793,6 @@ function setCert(value) {
   fillEntryDays();
   renderAll();
   showToast(value ? `${mdw(periodOf(key).from)}始まりにしました` : '認定日を消しました');
-}
-function toggleWeek(no, open) {
-  openWeeks[`${viewKey()}/${state.settings.weekMode}/${no}`] = open;
-  renderBudget();
 }
 function togglePaid(id, bucket) {
   const paid = monthData(bucket).paid;
@@ -962,6 +951,7 @@ function deleteEdit() {
 function setMonth(y, m) {
   view = { year: y, month: m };
   homeWeekOpen = false;
+  homeWeekNo = 0;
   fillEntryDays();
   renderAll();
 }
@@ -980,8 +970,7 @@ function changeMonth(delta) {
 }
 function goToToday() { const [y, m] = periodKeyFor(iso(new Date())).split('-').map(Number); setMonth(y, m); }
 function showScreen(name) {
-  if (name !== 'settings') document.getElementById('screen-' + name).prepend(document.getElementById('month-header'));
-  ['home', 'weeks', 'settings'].forEach(n => {
+  ['home', 'settings'].forEach(n => {
     const screen = document.getElementById('screen-' + n);
     screen.classList.remove('from-right', 'from-left'); // 残すとタブを開くたびに動く
     screen.classList.toggle('active', n === name);
@@ -1277,7 +1266,7 @@ async function updateApp(auto) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) updateApp(true); });
 
 // ===== MONTH SWIPE =====
-// ホームで左へ払うと次の月、右へ払うと前の月。画面の端はブラウザの「戻る」と重なるので使わない
+// ホームで左へ払うと次の月、右へ払うと前の月。週カードの上では次の週・前の週。画面の端はブラウザの「戻る」と重なるので使わない
 const SWIPE_DISTANCE = 60;
 // 中身が下のメニューまでに収まっている画面では、指で動かしてもページを動かさない(iPhoneは収まっていても弾むため)。
 // 左右スワイプは、指の動きだけを見ているのでそのまま使える
@@ -1296,16 +1285,18 @@ let swipeFrom = null;
 document.addEventListener('touchstart', e => {
   const t = e.touches[0];
   const edge = t.clientX < 24 || t.clientX > window.innerWidth - 24;
-  swipeFrom = e.touches.length === 1 && !edge && !updating && !document.getElementById('screen-settings').classList.contains('active') && !e.target.closest('dialog, .bottom-nav') ? { x: t.clientX, y: t.clientY } : null;
+  swipeFrom = e.touches.length === 1 && !edge && !updating && !document.getElementById('screen-settings').classList.contains('active') && !e.target.closest('dialog, .bottom-nav') ? { x: t.clientX, y: t.clientY, week: !!e.target.closest('#home-week') } : null;
 }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!swipeFrom) return;
   const dx = e.changedTouches[0].clientX - swipeFrom.x;
   const dy = e.changedTouches[0].clientY - swipeFrom.y;
+  const onWeek = swipeFrom.week;
   swipeFrom = null;
   if (Math.abs(dx) < SWIPE_DISTANCE || Math.abs(dx) < Math.abs(dy) * 2) return;
   document.activeElement.blur();
-  changeMonth(dx < 0 ? 1 : -1);
+  if (onWeek) showWeek(Number(document.getElementById('home-week').dataset.no) + (dx < 0 ? 1 : -1));
+  else changeMonth(dx < 0 ? 1 : -1);
 });
 document.addEventListener('touchcancel', () => { swipeFrom = null; });
 
