@@ -38,12 +38,12 @@
   body {
     font-family: 'LINESeedJP', sans-serif; background: var(--pink-bg); color: var(--text-body);
     max-width: 430px; margin: 0 auto; font-size: 14px;
-    padding: calc(env(safe-area-inset-top, 0px) + var(--top-extra) + 16px) 14px calc(env(safe-area-inset-bottom, 0px) + 60px);
+    padding: calc(env(safe-area-inset-top, 0px) + var(--top-extra) + 16px) 14px calc(env(safe-area-inset-bottom, 0px) + 57px);
   }
   button, input, select { font-family: inherit; color: var(--text-body); }
   button { cursor: pointer; background: none; border: none; }
   :focus-visible { outline: 2px solid var(--pink-main); outline-offset: 1px; }
-  #edit-title { outline: none; }
+  #edit-title, #wallet-title { outline: none; }
   @media (hover: none) and (pointer: coarse) { :focus-visible { outline: none; } } /* 指で使う端末では選んだときの線を出さない。キーボードで使うPCには残す */
   html { overflow-x: hidden; }
   .screen { display: none; }
@@ -80,23 +80,33 @@
   .breakdown { margin-top: 8px; border-top: 1px solid var(--pink-bg); padding-top: 8px; }
   .breakdown div { display: flex; justify-content: space-between; padding: 2px 0; font-size: 13px; }
   .breakdown dd { font-weight: 700; }
-  .totals { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 8px 14px; }
+  .totals .card { display: flex; justify-content: space-between; gap: 5px; padding: 4px 14px; margin-bottom: 6px; line-height: 1.2; }
+  #home-week .card { margin-bottom: 8px; }
+  .totals .card:last-child { margin-bottom: 0; }
   .totals dt { font-size: 12px; font-weight: 700; color: var(--text-dark); }
-  .totals dd { font-size: 18px; font-weight: 700; }
+  .totals dd { font-weight: 700; white-space: nowrap; }
+  .balance { align-items: flex-end; }
+  .balance dd, .balance dd button { font-size: clamp(12px, calc(8vw - 14px), 18px); font-weight: 700; }
+  .balance dd button { color: inherit; line-height: inherit; text-decoration: underline dotted var(--pink-main); text-underline-offset: 4px; padding: 14px 8px 6px; margin: -14px -8px -6px; }
+  .balance i { font-style: normal; font-weight: 700; color: var(--text-dark); }
   .warn { margin-top: 6px; padding: 5px 10px; border-radius: var(--radius); background: #fff4c2; color: #6b4a00; font-size: 13px; line-height: 1.6; }
 
   /* ===== ENTRY FORM ===== */
-  .tabs { display: flex; gap: 6px; margin-bottom: 10px; }
-  .tab { flex: 1; padding: 10px; border-radius: 20px; font-size: 14px; font-weight: 700; color: var(--text-dark); background: var(--pink-light); border: 1.5px solid var(--pink-border); }
+  .tabs { display: flex; gap: 5px; margin-bottom: 10px; }
+  .tab { flex: 1; padding: 10px 0; border-radius: 20px; font-size: 13px; white-space: nowrap; font-weight: 700; color: var(--text-dark); background: var(--pink-light); border: 1.5px solid var(--pink-border); }
   .tab[aria-selected="true"] { background: var(--pink-dark); border-color: var(--pink-dark); color: var(--white); }
   .form { display: grid; grid-template-columns: 118px 1fr; gap: 8px; }
   .form input, .form select {
     width: 100%; min-width: 0; height: 44px; padding: 0 10px; font-size: 16px;
     border: 1.5px solid var(--pink-border); border-radius: var(--radius); background: var(--white);
   }
-  .form.income .cat-select { display: none; }
   .form .wide { grid-column: 1 / -1; }
-  .form.income .wide:not([inputmode]) { grid-column: auto; }
+  .item-row { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .form.income .item-row { grid-column: auto; }
+  .form.income .cat-select, .form.move .cat-select, .form:not(.move) .dir-select, .form.move .item-row, .form.no-src .seg { display: none; }
+  .seg { display: flex; flex-shrink: 0; border: 1.5px solid var(--pink-border); border-radius: var(--radius); overflow: hidden; background: var(--white); }
+  .seg button { padding: 0 13px; font-size: 14px; font-weight: 700; color: var(--text-dark); }
+  .seg [aria-checked="true"] { background: var(--pink-dark); color: var(--white); }
   .form .amount-row { grid-column: 1 / -1; display: flex; gap: 8px; }
   .primary { height: 44px; padding: 0 22px; border-radius: 22px; background: var(--pink-dark); color: var(--white); font-size: 14px; font-weight: 700; white-space: nowrap; }
   .primary:active { transform: scale(0.97); }
@@ -144,6 +154,7 @@
   .tag-jo1     { background: #dde8ff; color: #3a50b4; }
   .tag-shunyu  { background: #e2f3d0; color: #3f6212; }
   .tag-goraku  { background: #ffe0cc; color: #9a3c0a; }
+  .tag-wallet { background: var(--white); color: var(--text-dark); box-shadow: inset 0 0 0 1.5px var(--pink-border); }
   .tag-sonota  { background: #f9d0de; color: #a82a55; }
 
   /* ===== SETTINGS ===== */
@@ -202,11 +213,19 @@
       <button class="tab" id="tab-expense" role="tab" onclick="switchTab('expense')">支出</button>
       <button class="tab" id="tab-planned" role="tab" onclick="switchTab('planned')">予定支出</button>
       <button class="tab" id="tab-income" role="tab" onclick="switchTab('income')">収入</button>
+      <button class="tab" id="tab-move" role="tab" onclick="switchTab('move')">引き出し</button>
     </div>
     <form class="form" id="entry-form" onsubmit="addEntry(event)">
       <select id="entry-day" aria-label="日付"></select>
       <select id="entry-category" class="cat-select" aria-label="用途"></select>
-      <input id="entry-item" class="wide" type="text" placeholder="品目(なくてもOK)" aria-label="品目" autocomplete="off">
+      <select id="entry-dir" class="dir-select" aria-label="お金の移動"><option value="out">口座 → 財布</option><option value="in">財布 → 口座</option></select>
+      <div class="item-row">
+        <input id="entry-item" type="text" placeholder="品目(なくてもOK)" aria-label="品目" autocomplete="off">
+        <div class="seg" id="entry-src" role="radiogroup" aria-label="支払い元">
+          <button type="button" role="radio" data-src="bank" onclick="setSrc('entry', 'bank')">口座</button>
+          <button type="button" role="radio" data-src="wallet" onclick="setSrc('entry', 'wallet')">財布</button>
+        </div>
+      </div>
       <div class="amount-row">
         <input id="entry-amount" type="text" inputmode="numeric" placeholder="金額" aria-label="金額" autocomplete="off" oninput="formatAmount(this)">
         <button class="primary" type="submit" id="entry-submit"></button>
@@ -215,7 +234,7 @@
   </section>
 
   <div id="home-week"></div>
-  <dl class="card totals" id="totals"></dl>
+  <div class="totals" id="totals"></div>
 </main>
 
 <!-- SETTINGS -->
@@ -317,7 +336,14 @@
   <form class="form" id="edit-form" onsubmit="saveEdit(event)">
     <select id="edit-day" aria-label="日付"></select>
     <select id="edit-category" class="cat-select" aria-label="用途"></select>
-    <input id="edit-item" class="wide" type="text" placeholder="品目" aria-label="品目" autocomplete="off">
+    <select id="edit-dir" class="dir-select" aria-label="お金の移動"><option value="out">口座 → 財布</option><option value="in">財布 → 口座</option></select>
+    <div class="item-row">
+      <input id="edit-item" type="text" placeholder="品目" aria-label="品目" autocomplete="off">
+        <div class="seg" id="edit-src" role="radiogroup" aria-label="支払い元">
+          <button type="button" role="radio" data-src="bank" onclick="setSrc('edit', 'bank')">口座</button>
+          <button type="button" role="radio" data-src="wallet" onclick="setSrc('edit', 'wallet')">財布</button>
+        </div>
+    </div>
     <input id="edit-amount" class="wide" type="text" inputmode="numeric" placeholder="金額" aria-label="金額" autocomplete="off" oninput="formatAmount(this)">
   </form>
   <div class="actions">
@@ -338,6 +364,18 @@
   </form>
 </dialog>
 
+<dialog id="wallet" onclick="if(event.target===this)this.close()" aria-labelledby="wallet-title">
+  <h3 id="wallet-title" tabindex="-1" autofocus>財布の金額を合わせる</h3>
+  <p class="hint">いま財布に入っている金額を入れてください。差額は今日の収入として記録し、週の予算にも反映します。口座から引き出した分は「引き出し」で登録してください。</p>
+  <form class="form" id="wallet-form" onsubmit="saveWallet(event)">
+    <input id="wallet-amount" class="wide" type="text" inputmode="numeric" placeholder="いまの金額" aria-label="いまの財布の金額" autocomplete="off">
+  </form>
+  <div class="actions">
+    <button class="secondary" type="button" onclick="document.getElementById('wallet').close()">やめる</button>
+    <button class="primary" type="submit" form="wallet-form">保存</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -354,15 +392,18 @@ function emptyState() {
   return {
     schema: 1,
     settings: { weekMode: 'four', carry: true, defaults: [] }, // defaults: [{id, day, category, item, amount, since, until?}]
-    data: {} // 'YYYY-MM' => { income, cert, expenses:[], planned:[], incomes:[], overrides:{}, paid:{} }
+    data: {} // 'YYYY-MM' => { income, cert, expenses:[], planned:[], incomes:[], moves:[], overrides:{}, paid:{} }
     // income と cert(認定日)は「◯月分」のもの。支出・予定・上書き・支払い済みは、日付の暦月に入れる
+    // expenses・planned・incomes の src が 'wallet' なら財布、それ以外は口座。moves は口座と財布の間の移動(dir: 'out'=引き出し, 'in'=預け入れ)
   };
 }
 let state = emptyState();
 let sync = { url: '', base: null };
 let view = { year: 0, month: 0 };  // 表示中の月
-const FIELDS = { expense: 'expenses', planned: 'planned', income: 'incomes' }; // 登録の種類 → 保存先
+const FIELDS = { expense: 'expenses', planned: 'planned', income: 'incomes', move: 'moves' }; // 登録の種類 → 保存先
 let entryTab = 'expense';
+const SRC_KEY = 'weekly_kakeibo_src'; // 前回選んだ支払い元(端末ごと)
+let lastSrc = { expense: 'bank', planned: 'bank' };
 let editTarget = null;             // { type:'expense'|'planned'|'default'|'template', id }
 let homeWeekOpen = false;         // ホームの週カードの開閉
 let homeWeekNo = 0;               // ホームに出している週。0 なら今週(今週を含まない月分では1週目)
@@ -405,7 +446,7 @@ function sum(list) { return list.reduce((s, e) => s + e.amount, 0); }
 function monthData(key) {
   const d = state.data[key] || (state.data[key] = {});
   if (!d.income) d.income = 0;
-  ['expenses', 'planned', 'incomes'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
+  ['expenses', 'planned', 'incomes', 'moves'].forEach(k => { if (!Array.isArray(d[k])) d[k] = []; });
   ['overrides', 'paid'].forEach(k => { if (!d[k]) d[k] = {}; });
   return d;
 }
@@ -561,6 +602,19 @@ function scheduledFor(key) {
     .map(e => ({ ...e, paid: !!monthData(e.bucket).paid[e.id] }));
 }
 
+// 財布の中身。月が変わっても引き継ぐので、記録の最初から period の終わりまでを足し引きする
+function walletAt(to, today) {
+  const isWallet = e => e.src === 'wallet';
+  return Object.keys(state.data).filter(k => k <= to.slice(0, 7)).reduce((total, k) => {
+    const d = monthData(k);
+    const pick = (list, limit) => list.filter(e => dateOf(k, e.day) <= limit);
+    const past = to < today ? to : today; // 先の日付の収入と移動は、その日が来るまで入れない
+    return total + sum(pick(d.incomes, past).filter(isWallet)) + movedToWallet(pick(d.moves, past))
+      - sum(pick(d.expenses, to).filter(isWallet)) - sum(pick(d.planned, to).filter(e => isWallet(e) && d.paid[e.id]));
+  }, 0);
+}
+function movedToWallet(moves) { return moves.reduce((s, e) => s + (e.dir === 'in' ? -e.amount : e.amount), 0); }
+
 // 週の予算 = その週の支払い・予定 + 生活費(収入から全支払いを引いた残りを週の重みで配分)
 // 支払いの多い週は多く、何もない週は少なくなる
 function computeMonth(key, now) {
@@ -569,7 +623,9 @@ function computeMonth(key, now) {
   const added = sum(incomes); // 「収入」で登録した分は、欄に入れた今月の収入に足す
   const income = monthData(key).income + added;
   const expenses = entriesIn(period, 'expenses');
+  const moves = entriesIn(period, 'moves'); // 口座と財布の間で移すだけなので、予算と支出には関係しない
   const all = scheduledFor(key);
+  const isWallet = e => e.src === 'wallet';
   const isFun = e => e.type === 'planned' && e.category === FUN;
   const scheduled = all.filter(e => !isFun(e));
   const fun = all.filter(isFun);
@@ -587,6 +643,7 @@ function computeMonth(key, now) {
     w.scheduled = inWeek(scheduled, w);
     w.expenses = inWeek(expenses, w);
     w.incomes = inWeek(incomes, w);
+    w.moves = inWeek(moves, w);
     w.scheduledTotal = sum(w.scheduled);
     w.fun = inWeek(fun, w);
     w.funTotal = sum(w.fun);
@@ -619,8 +676,10 @@ function computeMonth(key, now) {
     left: living - spent - sum(fun),
     shortage: Math.max(-pool, 0),
     paidTotal,
-    // いまの口座残高と合う額。まだ入っていない先の日付の収入は足さない
-    onHand: income - sum(incomes.filter(e => e.date > today)) - spent - paidTotal
+    // いまの口座残高と合う額。財布の分は除く。まだ来ていない先の日付の収入と移動は入れない
+    onHand: monthData(key).income + sum(incomes.filter(e => e.date <= today && !isWallet(e))) - movedToWallet(moves.filter(e => e.date <= today))
+      - sum(expenses.filter(e => !isWallet(e))) - sum(all.filter(e => e.paid && !isWallet(e))),
+    wallet: walletAt(period.to, today)
   };
 }
 
@@ -667,9 +726,16 @@ function renderBudget() {
   else if (b.shortage) warn = `収入が${yen(b.shortage)}足りません。自由枠は0円です。`;
   document.getElementById('summary').innerHTML = warn ? `<p class="warn">${warn}</p>` : '';
   renderHomeWeek(b.weeks);
+  const money = n => `<span class="num ${n < 0 ? 'minus' : ''}">${yen(n)}</span>`;
+  // 財布の金額を合わせるのは「いま」の額なので、今月分を見ているときだけ押せる
+  const isNow = viewKey() === periodKeyFor(iso(new Date()));
   document.getElementById('totals').innerHTML = `
-    <div><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.spent + b.paidTotal)}</dd></div>
-    <div><dt>残金</dt><dd class="num ${b.onHand < 0 ? 'minus' : ''}">${yen(b.onHand)}</dd></div>`;
+    <dl class="card"><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.spent + b.paidTotal)}</dd></dl>
+    <dl class="card balance">
+      <div><dt>口座残高</dt><dd>${money(b.onHand)}</dd></div><i>+</i>
+      <div><dt>財布</dt><dd>${isNow ? `<button onclick="openWallet()" aria-label="財布の金額を合わせる">${money(b.wallet)}</button>` : money(b.wallet)}</dd></div><i>=</i>
+      <div><dt>手持ちの合計</dt><dd>${money(b.onHand + b.wallet)}</dd></div>
+    </dl>`;
 }
 
 // ホームには1週分のカードを出す。最初は今週で、カードの上を左右に払うとほかの週になる。
@@ -702,7 +768,7 @@ function renderWeek(w, open) {
   const leftSeg = w.left > 0 ? `<i style="flex:1;background:var(--pink-border)"></i>` : '';
   const leftLabel = w.left < 0 ? 'オーバー' : (w.past ? '余り' : '残り');
   const range = w.from === w.to ? md(w.from) : `${md(w.from)}〜${md(w.to)}`;
-  const rows = [...w.scheduled, ...w.fun, ...w.expenses.map(e => ({ ...e, type: 'expense' })), ...w.incomes.map(e => ({ ...e, type: 'income' }))].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const rows = [...w.scheduled, ...w.fun, ...w.expenses.map(e => ({ ...e, type: 'expense' })), ...w.incomes.map(e => ({ ...e, type: 'income' })), ...w.moves.map(e => ({ ...e, type: 'move' }))].sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
   const carryRow = w.carry ? `<div><dt>前の週からの繰り越し</dt><dd class="num">${w.carry > 0 ? '+' : ''}${yen(w.carry)}</dd></div>` : '';
   return `
   <section class="card week ${w.now ? 'now' : ''} ${open ? 'open' : ''}">
@@ -732,15 +798,17 @@ function renderWeek(w, open) {
 
 const EDIT_ICON = '<svg class="row-edit" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="編集"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 function renderRow(e) {
-  const name = esc(e.item || e.category);
-  const check = e.type === 'expense' || e.type === 'income' ? '<span class="check-space"></span>'
+  const isMove = e.type === 'move';
+  const name = isMove ? (e.dir === 'in' ? '財布 → 口座' : '口座 → 財布') : esc(e.item || e.category);
+  const category = isMove ? (e.dir === 'in' ? '預け入れ' : '引き出し') : esc(e.category);
+  const check = ['expense', 'income', 'move'].includes(e.type) ? '<span class="check-space"></span>'
     : `<button class="check" role="checkbox" aria-checked="${e.paid}" aria-label="${name}を支払い済みにする" onclick="togglePaid('${esc(e.id)}','${esc(e.bucket)}')"><i>✓</i></button>`;
   return `<div class="row">${check}
     <button class="row-main" onclick="openEdit('${e.type}','${esc(e.id)}','${esc(e.bucket)}')">
       <span class="row-date num">${md(e.date)}</span>
-      <span class="tag ${e.type === 'income' ? 'tag-shunyu' : CATEGORIES[e.category] || 'tag-sonota'}">${esc(e.category)}</span>
-      <span class="row-item">${name}</span>
-      <span class="row-amount num">${e.type === 'income' ? '+' : ''}${yen(e.amount)}</span>${EDIT_ICON}
+      <span class="tag ${e.type === 'income' || isMove ? 'tag-shunyu' : CATEGORIES[e.category] || 'tag-sonota'}">${category}</span>
+      <span class="row-item">${name}</span>${e.src === 'wallet' ? '<span class="tag tag-wallet">財布</span>' : ''}
+      <span class="row-amount num">${e.type === 'income' && e.amount > 0 ? '+' : ''}${yen(e.amount)}</span>${EDIT_ICON}
     </button></div>`;
 }
 
@@ -798,16 +866,34 @@ function switchTab(tab) {
   entryTab = tab;
   Object.keys(FIELDS).forEach(t => document.getElementById('tab-' + t).setAttribute('aria-selected', t === tab));
   fillCategories('entry-category', tab === 'planned', document.getElementById('entry-category').value);
-  document.getElementById('entry-submit').textContent = { expense: '支出を登録', planned: '予定を登録', income: '収入を登録' }[tab];
-  document.getElementById('entry-form').classList.toggle('income', tab === 'income');
+  document.getElementById('entry-submit').textContent = { expense: '支出を登録', planned: '予定を登録', income: '収入を登録', move: '移動を登録' }[tab];
+  setFormType('entry', tab);
+  if (lastSrc[tab]) setSrc('entry', lastSrc[tab]);
   document.getElementById('entry-item').placeholder = tab === 'income' ? '品目(例: 臨時収入)' : '品目(なくてもOK)';
 }
-function readForm(prefix, isIncome) {
+// 種類に合わせて、使わない欄を隠す。支払い元を選べるのは支出と予定支出だけ(デフォルトの支出は口座から)
+function hasSrc(type) { return type === 'expense' || type === 'planned'; }
+function setFormType(prefix, type) {
+  const form = document.getElementById(prefix + '-form').classList;
+  form.toggle('income', type === 'income');
+  form.toggle('move', type === 'move');
+  form.toggle('no-src', !hasSrc(type));
+}
+function getSrc(prefix) { return document.querySelector(`#${prefix}-src [aria-checked="true"]`).dataset.src; }
+function setSrc(prefix, src) {
+  document.querySelectorAll(`#${prefix}-src button`).forEach(b => b.setAttribute('aria-checked', b.dataset.src === src));
+  if (prefix !== 'entry') return;
+  lastSrc[entryTab] = src;
+  try { localStorage.setItem(SRC_KEY, JSON.stringify(lastSrc)); } catch (e) { /* 覚えられなくても登録はできる */ }
+}
+function readForm(prefix, type) {
   const val = f => document.getElementById(`${prefix}-${f}`).value;
-  const e = { day: val('day'), category: isIncome ? '収入' : val('category'), item: val('item').trim(), amount: parseAmount(val('amount')) };
+  const e = { day: val('day'), category: { income: '収入', move: '引き出し' }[type] || val('category'), item: type === 'move' ? '' : val('item').trim(), amount: parseAmount(val('amount')) };
+  if (type === 'move') e.dir = val('dir');
+  if (hasSrc(type)) e.src = getSrc(prefix);
   if (!e.day) { showToast('日付を選んでください'); return null; }
   if (!e.category) { showToast('用途を選んでください'); return null; }
-  if (!e.amount) { showToast('金額を入力してください'); return null; }
+  if (!e.amount || (type === 'move' && e.amount < 0)) { showToast('金額を入力してください'); return null; }
   return e;
 }
 // 日付(YYYY-MM-DD)を、保存先の暦月と日に分ける
@@ -818,14 +904,36 @@ function clearForm(prefix) {
 }
 function addEntry(ev) {
   ev.preventDefault();
-  const e = readForm('entry', entryTab === 'income');
+  const e = readForm('entry', entryTab);
   if (!e) return;
   const { bucket, entry } = toBucket(e);
   monthData(bucket)[FIELDS[entryTab]].push({ id: newId(), ...entry });
   saveData();
   clearForm('entry');
   renderBudget();
-  showToast({ expense: '支出を登録しました', planned: '予定支出を登録しました', income: '収入を登録しました。今月の収入に足しています' }[entryTab]);
+  showToast({ expense: '支出を登録しました', planned: '予定支出を登録しました', income: '収入を登録しました。今月の収入に足しています', move: e.dir === 'in' ? '口座に戻しました' : '財布に移しました' }[entryTab]);
+}
+
+// ===== WALLET =====
+function openWallet() {
+  document.getElementById('wallet-amount').value = '';
+  document.getElementById('wallet').showModal();
+}
+function saveWallet(ev) {
+  ev.preventDefault();
+  const text = document.getElementById('wallet-amount').value;
+  if (!/[0-9０-９]/.test(text)) { showToast('金額を入力してください'); return; }
+  const today = iso(new Date());
+  const { wallet } = computeMonth(periodKeyFor(today), new Date());
+  const diff = Math.max(0, parseAmount(text)) - wallet;
+  if (diff) {
+    const first = !Object.keys(state.data).some(k => monthData(k).moves.length || ['expenses', 'planned', 'incomes'].some(f => monthData(k)[f].some(e => e.src === 'wallet')));
+    monthData(today.slice(0, 7)).incomes.push({ id: newId(), day: Number(today.slice(8)), category: '収入', item: first ? '財布の現金' : '財布の調整', amount: diff, src: 'wallet' });
+    saveData();
+  }
+  document.getElementById('wallet').close();
+  renderBudget();
+  showToast(diff ? '財布の金額を合わせました' : '財布の金額は合っています');
 }
 
 // ===== DEFAULTS =====
@@ -862,18 +970,20 @@ function changeTemplate(id, values) {
 // ===== EDIT SHEET =====
 function openEdit(type, id, bucket) {
   const p = openPeriod(viewKey());
-  const src = { expense: () => entriesIn(p, 'expenses'), planned: () => entriesIn(p, 'planned'), income: () => entriesIn(p, 'incomes'), default: () => scheduledFor(viewKey()), template: () => state.settings.defaults }[type]();
+  const src = type === 'template' ? state.settings.defaults : type === 'default' ? scheduledFor(viewKey()) : entriesIn(p, FIELDS[type]);
   const e = src.find(x => x.id === id && (type === 'template' || x.bucket === bucket));
   if (!e) return;
   editTarget = { type, id, bucket };
-  document.getElementById('edit-title').textContent = { expense: '支出を編集', planned: '予定支出を編集', income: '収入を編集', default: `${bucket ? Number(bucket.slice(5)) : ''}月の支払いを編集`, template: 'デフォルトの支出を編集' }[type];
-  document.getElementById('edit-hint').textContent = { expense: '', planned: '', income: '', default: 'この月だけ変わります。毎月の内容は設定で変えられます。', template: '今月から反映されます。先月までの記録は変わりません。' }[type];
+  document.getElementById('edit-title').textContent = { expense: '支出を編集', planned: '予定支出を編集', income: '収入を編集', move: '引き出しを編集', default: `${bucket ? Number(bucket.slice(5)) : ''}月の支払いを編集`, template: 'デフォルトの支出を編集' }[type];
+  document.getElementById('edit-hint').textContent = { expense: '', planned: '', income: '', move: '', default: 'この月だけ変わります。毎月の内容は設定で変えられます。', template: '今月から反映されます。先月までの記録は変わりません。' }[type];
   document.getElementById('edit-delete').textContent = type === 'default' ? 'この月だけ外す' : '削除';
   if (type === 'template') fillDays('edit-day', 31, e.day);
   else if (type === 'default') fillDates('edit-day', dateOf(bucket, 1), monthEnd(bucket), e.date);
   else fillDates('edit-day', p.from, p.to, e.date);
-  document.getElementById('edit-form').classList.toggle('income', type === 'income');
-  fillCategories('edit-category', type === 'planned', type === 'income' ? '' : e.category);
+  setFormType('edit', type);
+  setSrc('edit', e.src === 'wallet' ? 'wallet' : 'bank');
+  document.getElementById('edit-dir').value = e.dir || 'out';
+  fillCategories('edit-category', type === 'planned', type === 'income' || type === 'move' ? '' : e.category);
   document.getElementById('edit-item').value = e.item || '';
   document.getElementById('edit-amount').value = e.amount.toLocaleString('ja-JP');
   document.getElementById('edit').showModal();
@@ -886,7 +996,7 @@ function finishEdit(msg) {
 }
 function saveEdit(ev) {
   ev.preventDefault();
-  const e = readForm('edit', editTarget.type === 'income');
+  const e = readForm('edit', editTarget.type);
   if (!e) return;
   const { type, id, bucket } = editTarget;
   if (type === 'template') changeTemplate(id, { ...e, day: Number(e.day) });
@@ -911,7 +1021,7 @@ function saveEdit(ev) {
 }
 // 画面に入っている内容で新しく登録し、続けて直せるように複製したほうを開く。元の登録は変えない
 function duplicateEdit() {
-  const e = readForm('edit', editTarget.type === 'income');
+  const e = readForm('edit', editTarget.type);
   if (!e) return;
   const id = newId();
   if (editTarget.type === 'template') {
@@ -923,6 +1033,8 @@ function duplicateEdit() {
   // デフォルト支出をホームで複製したときは、その月だけの予定支出にする
   const type = editTarget.type === 'default' ? 'planned' : editTarget.type;
   const { bucket, entry } = toBucket(e);
+  const old = monthData(editTarget.bucket)[FIELDS[type]].find(x => x.id === editTarget.id);
+  if (type === 'income' && old && old.src) entry.src = old.src; // 財布に入れた収入は財布のまま
   monthData(bucket)[FIELDS[type]].push({ id, ...entry });
   finishEdit(editTarget.type === 'default' ? '予定支出として複製しました' : '複製しました');
   openEdit(type, id, bucket);
@@ -1330,6 +1442,7 @@ document.addEventListener('compositionend', e => { e.target._ime = false; if (e.
 // ===== INIT =====
 fillCategories('default-category', false);
 loadData();
+try { lastSrc = { ...lastSrc, ...JSON.parse(localStorage.getItem(SRC_KEY)) }; } catch (e) { /* 初期値のまま */ }
 fillDays('default-day', 31, 0);
 switchTab('expense');
 goToToday();
