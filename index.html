@@ -43,7 +43,7 @@
   button, input, select { font-family: inherit; color: var(--text-body); }
   button { cursor: pointer; background: none; border: none; }
   :focus-visible { outline: 2px solid var(--pink-main); outline-offset: 1px; }
-  #edit-title, #wallet-title { outline: none; }
+  #edit-title, #adjust-title { outline: none; }
   @media (hover: none) and (pointer: coarse) { :focus-visible { outline: none; } } /* 指で使う端末では選んだときの線を出さない。キーボードで使うPCには残す */
   html { overflow-x: hidden; }
   .screen { display: none; }
@@ -173,6 +173,7 @@
   dialog::backdrop { background: rgba(0,0,0,.4); }
   dialog h3 { font-size: 16px; color: var(--text-dark); margin-bottom: 4px; }
   dialog .form { margin: 12px 0; }
+  #adjust-form { grid-template-columns: auto 1fr; align-items: center; }
   .actions { display: flex; gap: 8px; }
   .actions .primary { flex: 1; }
   .toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 76px); transform: translateX(-50%); background: var(--text-body); color: var(--white); padding: 10px 18px; border-radius: 20px; font-size: 13px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 20; width: max-content; max-width: 90%; }
@@ -364,15 +365,18 @@
   </form>
 </dialog>
 
-<dialog id="wallet" onclick="if(event.target===this)this.close()" aria-labelledby="wallet-title">
-  <h3 id="wallet-title" tabindex="-1" autofocus>財布の金額を合わせる</h3>
-  <p class="hint">いま財布に入っている金額を入れてください。差額は今日の収入として記録し、週の予算にも反映します。口座から引き出した分は「引き出し」で登録してください。</p>
-  <form class="form" id="wallet-form" onsubmit="saveWallet(event)">
-    <input id="wallet-amount" class="wide" type="text" inputmode="numeric" placeholder="いまの金額" aria-label="いまの財布の金額" autocomplete="off">
+<dialog id="adjust" onclick="if(event.target===this)this.close()" aria-labelledby="adjust-title">
+  <h3 id="adjust-title" tabindex="-1" autofocus>いまの残高に合わせる</h3>
+  <p class="hint">実際の金額を入れてください。空欄のほうは変わりません。差額は今日の収入として記録し、週の予算にも反映します。これまでの記録は消えません。</p>
+  <form class="form" id="adjust-form" onsubmit="saveAdjust(event)">
+    <label class="label" for="adjust-bank">口座残高</label>
+    <input id="adjust-bank" type="text" inputmode="numeric" autocomplete="off">
+    <label class="label" for="adjust-wallet">財布</label>
+    <input id="adjust-wallet" type="text" inputmode="numeric" autocomplete="off">
   </form>
   <div class="actions">
-    <button class="secondary" type="button" onclick="document.getElementById('wallet').close()">やめる</button>
-    <button class="primary" type="submit" form="wallet-form">保存</button>
+    <button class="secondary" type="button" onclick="document.getElementById('adjust').close()">やめる</button>
+    <button class="primary" type="submit" form="adjust-form">保存</button>
   </div>
 </dialog>
 
@@ -753,13 +757,14 @@ function renderBudget() {
   document.getElementById('summary').innerHTML = warn ? `<p class="warn">${warn}</p>` : '';
   renderHomeWeek(b.weeks);
   const money = n => `<span class="num ${n < 0 ? 'minus' : ''}">${yen(n)}</span>`;
-  // 財布の金額を合わせるのは「いま」の額なので、今月分を見ているときだけ押せる
+  // 残高を合わせるのは「いま」の額なので、今月分を見ているときだけ押せる
   const isNow = viewKey() === periodKeyFor(iso(new Date()));
+  const adjustable = (n, name) => isNow ? `<button onclick="openAdjust()" aria-label="${name}を実際の金額に合わせる">${money(n)}</button>` : money(n);
   document.getElementById('totals').innerHTML = `
     <dl class="card"><dt>${view.month}月分の支出の合計</dt><dd class="num">${yen(b.spent + b.paidTotal)}</dd></dl>
     <dl class="card balance">
-      <div><dt>口座残高</dt><dd>${money(b.onHand)}</dd></div><i>+</i>
-      <div><dt>財布</dt><dd>${isNow ? `<button onclick="openWallet()" aria-label="財布の金額を合わせる">${money(b.wallet)}</button>` : money(b.wallet)}</dd></div><i>=</i>
+      <div><dt>口座残高</dt><dd>${adjustable(b.onHand, '口座残高')}</dd></div><i>+</i>
+      <div><dt>財布</dt><dd>${adjustable(b.wallet, '財布')}</dd></div><i>=</i>
       <div><dt>手持ちの合計</dt><dd>${money(b.onHand + b.wallet)}</dd></div>
     </dl>`;
 }
@@ -941,25 +946,37 @@ function addEntry(ev) {
 }
 
 // ===== WALLET =====
-function openWallet() {
-  document.getElementById('wallet-amount').value = '';
-  document.getElementById('wallet').showModal();
+// 口座残高と財布を実際の金額に合わせる。いまの額との差だけを、今日の収入(減らすときはマイナス)として記録する
+function openAdjust() {
+  const b = computeMonth(periodKeyFor(iso(new Date())), new Date());
+  [['bank', b.onHand], ['wallet', b.wallet]].forEach(([src, now]) => {
+    const el = document.getElementById('adjust-' + src);
+    el.value = '';
+    el.placeholder = `いまの表示 ${yen(now)}`;
+  });
+  document.getElementById('adjust').showModal();
 }
-function saveWallet(ev) {
+function saveAdjust(ev) {
   ev.preventDefault();
-  const text = document.getElementById('wallet-amount').value;
-  if (!/[0-9０-９]/.test(text)) { showToast('金額を入力してください'); return; }
-  const today = iso(new Date());
-  const { wallet } = computeMonth(periodKeyFor(today), new Date());
-  const diff = Math.max(0, parseAmount(text)) - wallet;
-  if (diff) {
-    const first = !Object.keys(state.data).some(k => monthData(k).moves.length || ['expenses', 'planned', 'incomes'].some(f => monthData(k)[f].some(e => e.src === 'wallet')));
-    monthData(today.slice(0, 7)).incomes.push({ id: newId(), day: Number(today.slice(8)), category: '収入', item: first ? '財布の現金' : '財布の調整', amount: diff, src: 'wallet' });
-    saveData();
-  }
-  document.getElementById('wallet').close();
+  const now = new Date();
+  const today = iso(now);
+  const b = computeMonth(periodKeyFor(today), now);
+  const done = [];
+  let filled = false;
+  [['bank', '口座', b.onHand], ['wallet', '財布', b.wallet]].forEach(([src, name, before]) => {
+    const text = document.getElementById('adjust-' + src).value;
+    if (!/[0-9０-９]/.test(text)) return;
+    filled = true;
+    const amount = (src === 'wallet' ? Math.max(0, parseAmount(text)) : parseAmount(text)) - before;
+    if (!amount) return;
+    monthData(today.slice(0, 7)).incomes.push({ id: newId(), day: Number(today.slice(8)), category: '収入', item: name + 'の調整', amount, src });
+    done.push(`${name} ${amount > 0 ? '+' : ''}${yen(amount)}`);
+  });
+  if (!filled) { showToast('金額を入力してください'); return; }
+  if (done.length) saveData();
+  document.getElementById('adjust').close();
   renderBudget();
-  showToast(diff ? '財布の金額を合わせました' : '財布の金額は合っています');
+  showToast(done.length ? `合わせました(${done.join('、')})` : '金額は合っています');
 }
 
 // ===== DEFAULTS =====
